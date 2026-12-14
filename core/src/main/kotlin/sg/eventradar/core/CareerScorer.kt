@@ -50,6 +50,16 @@ object CareerScorer {
         "Startups and product management" to Regex("\\b(startups?|founders?|entrepreneur\\w*|venture|vc|product management|product managers?|pm|go-to-market|incubator|accelerator)\\b", RegexOption.IGNORE_CASE),
         "Finance, fintech and quantitative trading" to Regex("\\b(fintech|quant\\w*|trading|banking|finance|blockchain|web3|crypto)\\b", RegexOption.IGNORE_CASE),
         "Design and user experience" to Regex("\\b(ux|ui|product design|figma|design thinking)\\b", RegexOption.IGNORE_CASE),
+        "Business and consulting" to Regex("\\b(consult\\w*|business strategy|management|operations|supply chain|strategy|case interview|mba|corporate)\\b", RegexOption.IGNORE_CASE),
+        "Marketing and communications" to Regex("\\b(marketing|branding|brand|advertising|public relations|pr|social media|content creat\\w*|copywriting|communications|growth)\\b", RegexOption.IGNORE_CASE),
+        "Accounting and audit" to Regex("\\b(accounting|accountancy|audit\\w*|tax|big four|big 4|cpa|acca)\\b", RegexOption.IGNORE_CASE),
+        "Law and legal careers" to Regex("\\b(law|legal|lawyers?|litigation|legal tech|compliance|regulat\\w*)\\b", RegexOption.IGNORE_CASE),
+        "Public policy and government" to Regex("\\b(public policy|policy|government|public service|civil service|govtech|ministry|diplomac\\w*|international relations)\\b", RegexOption.IGNORE_CASE),
+        "Healthcare and life sciences" to Regex("\\b(healthcare|health ?tech|medtech|biotech|life sciences|pharma\\w*|clinical|medical|biomedical)\\b", RegexOption.IGNORE_CASE),
+        "Engineering and hardware" to Regex("\\b(hardware|robotics|electronics|semiconductors?|embedded|iot|mechanical|civil engineering|manufacturing|aerospace|drones?)\\b", RegexOption.IGNORE_CASE),
+        "Sustainability and energy" to Regex("\\b(sustainab\\w*|climate|esg|clean ?tech|renewable|energy|carbon|green)\\b", RegexOption.IGNORE_CASE),
+        "Media, arts and humanities" to Regex("\\b(journalism|media|film|publishing|writing|humanities|history|philosophy|literature|museum|arts? (?:management|industry)|creative industr\\w*)\\b", RegexOption.IGNORE_CASE),
+        "Education and social impact" to Regex("\\b(education|edtech|teaching|social impact|non-?profit|ngo|social enterprise|volunteer\\w*|community development)\\b", RegexOption.IGNORE_CASE),
     )
 
     private val studentRegex = Regex("\\b(students?|undergrad\\w*|university|uni|varsity|campus|ntu|nus|smu|sutd|sit|suss|youths?|fresh grads?|graduates?|early[- ]career|beginners?)\\b", RegexOption.IGNORE_CASE)
@@ -59,6 +69,7 @@ object CareerScorer {
         "\\b(party|parties|concert|gig|yoga|pilates|meditation|wine|whisky|whiskey|beer|cocktails?|brunch|dating|singles|speed dating|karaoke|" +
             "run club|running club|hike|hiking|zumba|dance|clubbing|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
             "kids|children|toddlers?|family day|parenting|bazaar|flea market|countdown|christmas party|movie night|board games?|" +
+            "mahjong|mums?|moms?|mothers?|mummies|mummy|mommy|new parents|parents|babies|baby|pregnan\\w*|maternity|choir|singing|sing|sing-?along|retirees|seniors? club|knitting|crochet|cooking class|baking|" +
             "mahjong|wellness retreat|sound bath|breathwork|fitness|bootcamp workout|marathon|cycling|religious|worship|church|prayer)\\b",
         RegexOption.IGNORE_CASE,
     )

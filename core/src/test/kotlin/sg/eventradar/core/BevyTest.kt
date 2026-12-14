@@ -28,3 +28,16 @@ class BusyTest {
         assertEquals(60, Personal.match(e, Profile()).score)
     }
 }
+
+class RelevanceTest {
+    @Test
+    fun parentingEventIsNotForACsStudent() {
+        val raw = Event(id = "m", title = "New Mums Sing: community singing workshop", description = "A friendly community workshop for new mums and babies. Meet other parents.", url = "https://x", startMs = Dates.parse("2027-01-10T10:00:00+08:00")!!.ms)
+        val e = CareerScorer.score(raw)
+        val me = Profile(course = "Computer Science")
+        val m = Personal.match(e, me)
+        kotlin.test.assertTrue(m.score < CareerScorer.MIN_SHOWN, "score ${e.score} -> ${m.score}")
+        val talk = CareerScorer.score(Event(id = "t", title = "AI engineering talk and hiring night", description = "Software engineers from Grab share how they build ML systems. We're hiring interns.", url = "https://y"))
+        kotlin.test.assertTrue(Personal.match(talk, me).score >= CareerScorer.TOP)
+    }
+}
