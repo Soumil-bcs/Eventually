@@ -41,3 +41,12 @@ class RelevanceTest {
         kotlin.test.assertTrue(Personal.match(talk, me).score >= CareerScorer.TOP)
     }
 }
+
+class NicheCourseTest {
+    @Test
+    fun nicheCourseWordsBoostMatchingEvents() {
+        val me = Profile(university = "Singapore University of Technology and Design (SUTD)", course = "Architecture and Sustainable Design")
+        val e = CareerScorer.score(Event(id = "a", title = "Architecture careers evening with local firms", description = "Meet architects hiring interns.", url = "https://z"))
+        kotlin.test.assertTrue(Personal.match(e, me).reasons.any { it.startsWith("Mentions architecture") })
+    }
+}
