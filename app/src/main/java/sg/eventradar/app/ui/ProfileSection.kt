@@ -106,6 +106,19 @@ fun ProfileAndDataSection(
             Text("I'm a postgraduate student", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             Switch(p.postgraduate, { p = p.copy(postgraduate = it) }, colors = SwitchDefaults.colors(checkedTrackColor = Orange))
         }
+        Text("For registration forms", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 18.dp))
+        Text("Optional. Shown with copy buttons on each event page so sign-up forms take seconds.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Field("Full name", p.fullName) { p = p.copy(fullName = it) }
+        Field("Email for registrations", p.email, KeyboardType.Email) { p = p.copy(email = it) }
+        Field("Phone", p.phone, KeyboardType.Phone) { p = p.copy(phone = it) }
+        Field("LinkedIn URL", p.linkedin, KeyboardType.Uri) { p = p.copy(linkedin = it) }
+        Field("GitHub URL", p.github, KeyboardType.Uri) { p = p.copy(github = it) }
+        Field("Portfolio / website", p.portfolio, KeyboardType.Uri) { p = p.copy(portfolio = it) }
+        Field("Resume link (e.g. Google Drive)", p.resumeLink, KeyboardType.Uri) { p = p.copy(resumeLink = it) }
+        Field("Matric number (only if events ask)", p.matricNumber) { p = p.copy(matricNumber = it) }
+        Field("Dietary requirements", p.dietary) { p = p.copy(dietary = it) }
+        Field("T-shirt size", p.tshirtSize) { p = p.copy(tshirtSize = it) }
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(
                 onClick = { onSave(p.copy(birthYear = birth.toIntOrNull(), gradYear = grad.toIntOrNull())) },
@@ -142,6 +155,15 @@ fun ProfileAndDataSection(
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun Field(label: String, value: String?, type: KeyboardType = KeyboardType.Text, onChange: (String?) -> Unit) {
+    OutlinedTextField(
+        value = value ?: "", onValueChange = { onChange(it.ifBlank { null }) }, singleLine = true,
+        label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = type),
+        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    )
 }
 
 @Composable

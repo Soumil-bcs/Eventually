@@ -21,7 +21,36 @@ data class Profile(
     val gradYear: Int? = null,
     val gender: Gender? = null,
     val postgraduate: Boolean = false,
+    // What organisers usually ask for when you register; shown with copy buttons on each event page.
+    val fullName: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val linkedin: String? = null,
+    val github: String? = null,
+    val portfolio: String? = null,
+    val resumeLink: String? = null,
+    val matricNumber: String? = null,
+    val dietary: String? = null,
+    val tshirtSize: String? = null,
 ) {
+    /** Label -> value for the registration details that are filled in. */
+    fun registrationFields(): List<Pair<String, String>> = listOfNotNull(
+        fullName?.let { "Name" to it },
+        email?.let { "Email" to it },
+        phone?.let { "Phone" to it },
+        university?.let { "University" to it },
+        course?.let { "Course" to it },
+        yearOfStudy?.let { "Year" to "Year $it" },
+        gradYear?.let { "Graduation" to it.toString() },
+        matricNumber?.let { "Matric no." to it },
+        linkedin?.let { "LinkedIn" to it },
+        github?.let { "GitHub" to it },
+        portfolio?.let { "Portfolio" to it },
+        resumeLink?.let { "Resume" to it },
+        dietary?.let { "Dietary" to it },
+        tshirtSize?.let { "T-shirt" to it },
+    ).filter { it.second.isNotBlank() }
+
     val isEmpty get() = this == Profile()
 }
 

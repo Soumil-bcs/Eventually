@@ -40,6 +40,10 @@ data class UserState(
     val alertMinScore: Int = 30,
     val notificationsOn: Boolean = true,
     val baselineDone: Boolean = false,
+    val mailLastUid: Long = 0,
+    val mailLastCheckMs: Long = 0,
+    val mailLastError: String? = null,
+    val mailEventsFound: Int = 0,
 ) {
     val kept: Set<String> get() = interested + going
 }
@@ -64,6 +68,10 @@ object Repo {
     val eligibility: StateFlow<Map<String, EligibilityResult>> = _eligibility
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val _mail = MutableStateFlow<MailAccount?>(null)
+    /** Login for the forwarding-only inbox; encrypted on the phone. */
+    val mail: StateFlow<MailAccount?> = _mail
+
     @Volatile private var loaded = false
 
     fun init(context: Context) {
@@ -75,6 +83,7 @@ object Repo {
             _user.value = read("user.json") ?: UserState()
             _profile.value = SecureStore.read(File(dir, "profile.bin"))
                 ?.let { runCatching { json.decodeFromString<Profile>(it) }.getOrNull() } ?: Profile()
+            _mail.value = SecureStore.read(File(dir, "mail.bin"))?.let { runCatching { json.decodeFromString<MailAccount>(it) }.getOrNull() }
             // Keep eligibility verdicts up to date whenever events or the profile change.
             combine(_engine, _profile) { st, p -> st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } }
                 .onEach { _eligibility.value = it }
@@ -98,6 +107,48 @@ object Repo {
         synchronized(this) { SecureStore.write(File(dir, "profile.bin"), json.encodeToString(Profile.serializer(), p)) }
     }
 
+    /** Tests the login, then saves it encrypted. Returns an error message, or null on success. */
+    suspend fun connectMail(acc: MailAccount): String? = withContext(Dispatchers.IO) {
+        MailReader.test(acc)?.let { return@withContext it }
+        _mail.value = acc
+        synchronized(this@Repo) { SecureStore.write(File(dir, "mail.bin"), json.encodeToString(MailAccount.serializer(), acc)) }
+        updateUser { it.copy(mailLastUid = 0, mailLastCheckMs = 0, mailLastError = null, mailEventsFound = 0) }
+        null
+    }
+
+    fun disconnectMail() {
+        _mail.value = null
+        File(dir, "mail.bin").delete()
+        updateUser { it.copy(mailLastUid = 0, mailLastCheckMs = 0, mailLastError = null, mailEventsFound = 0) }
+    }
+
+    /** Reads an email or text shared from another app. Returns the id of the first event found. */
+    suspend fun ingestShared(context: Context, subject: String, text: String): String? = withContext(Dispatchers.IO) {
+        init(context)
+        runLock.withLock {
+            val msg = sg.eventradar.core.EmailMessage("share:" + (subject + text).hashCode(), "Shared", subject, text)
+            val r = engine.ingestEmails(_engine.value, listOf(msg), sourceName = "Shared")
+            _engine.value = r.state
+            synchronized(this@Repo) { write("engine.json", r.state) }
+            r.touchedIds.firstOrNull()
+        }
+    }
+
+    private fun checkMail(): List<sg.eventradar.core.Event> {
+        val acc = _mail.value ?: return emptyList()
+        val u = _user.value
+        return try {
+            val batch = MailReader.fetch(acc, u.mailLastUid)
+            val r = engine.ingestEmails(_engine.value, batch.messages, sourceName = "Email")
+            _engine.value = r.state
+            updateUser { it.copy(mailLastUid = batch.lastUid, mailLastCheckMs = System.currentTimeMillis(), mailLastError = null, mailEventsFound = it.mailEventsFound + r.touchedIds.size) }
+            r.newEvents
+        } catch (t: Throwable) {
+            updateUser { it.copy(mailLastCheckMs = System.currentTimeMillis(), mailLastError = t.message ?: t.javaClass.simpleName) }
+            emptyList()
+        }
+    }
+
     fun deleteProfile() {
         _profile.value = Profile()
         File(dir, "profile.bin").delete()
@@ -111,6 +162,7 @@ object Repo {
         synchronized(this) {
             dir.listFiles()?.forEach { it.deleteRecursively() }
             SecureStore.destroyKey()
+            _mail.value = null
             _profile.value = Profile()
             _user.value = UserState()
             _engine.value = EngineState()
@@ -135,9 +187,11 @@ object Repo {
             _refreshing.value = true
             val result = engine.run(_engine.value, sources(), force = force, keepIds = _user.value.kept)
             _engine.value = result.state
-            synchronized(this@Repo) { write("engine.json", result.state) }
-            Notifier.afterRefresh(context, result.newEvents, result.state)
-            result.newEvents.size
+            val fromMail = checkMail()
+            synchronized(this@Repo) { write("engine.json", _engine.value) }
+            val fresh = (result.newEvents + fromMail).distinctBy { it.id }
+            Notifier.afterRefresh(context, fresh, _engine.value)
+            fresh.size
         } finally {
             _refreshing.value = false
             runLock.unlock()

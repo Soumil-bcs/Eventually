@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,12 +67,29 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         Repo.init(this)
         openEvent.value = intent?.getStringExtra(Notifier.EXTRA_EVENT)
+        handleShare(intent)
         setContent { RadarTheme { AppRoot(openEvent.value) { openEvent.value = it } } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(Notifier.EXTRA_EVENT)?.let { openEvent.value = it }
+        handleShare(intent)
+    }
+
+    /** An email or text shared from Outlook, Gmail, Telegram etc.: find the event in it. */
+    private fun handleShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
+        val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: ""
+        if (subject.isBlank() && text.isBlank()) return
+        intent.action = null // handle once
+        Toast.makeText(this, "Looking for the event…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val id = runCatching { Repo.ingestShared(this@MainActivity, subject, text) }.getOrNull()
+            if (id != null) openEvent.value = id
+            else Toast.makeText(this@MainActivity, "Couldn't find an event with a date in that", Toast.LENGTH_LONG).show()
+        }
     }
 }
 
@@ -85,6 +104,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
     val refreshing by Repo.refreshing.collectAsState()
     val profile by Repo.profile.collectAsState()
     val eligibility by Repo.eligibility.collectAsState()
+    val mail by Repo.mail.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.DISCOVER) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -123,6 +143,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
             eligibility = eligibility[detail.id],
             hasProfile = !profile.isEmpty,
             onEditProfile = { setDetail(null); tab = Tab.SOURCES },
+            regFields = profile.registrationFields(),
         )
         return
     }
@@ -173,6 +194,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
                             onClearActivity = { Repo.clearActivity() },
                             onDeleteEverything = { Repo.deleteEverything() },
                         )
+                        EmailSection(mail, user)
                     },
                 )
             }

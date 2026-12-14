@@ -85,6 +85,7 @@ fun DetailScreen(
     eligibility: EligibilityResult? = null,
     hasProfile: Boolean = false,
     onEditProfile: () -> Unit = {},
+    regFields: List<Pair<String, String>> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val accent = mainGain(e)?.color() ?: Orange
@@ -143,6 +144,21 @@ fun DetailScreen(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp),
         ) { Text("Register / view on ${host(e.registerUrl ?: e.url)}", fontWeight = FontWeight.Bold) }
+
+        if (regFields.isNotEmpty()) {
+            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+            var copied by remember(e.id) { mutableStateOf<String?>(null) }
+            Text("Tap to copy for the sign-up form" + (copied?.let { " · copied $it" } ?: ""),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                regFields.forEach { (label, value) ->
+                    Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Orange,
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Orange.copy(alpha = 0.10f))
+                            .clickable { clip.setText(androidx.compose.ui.text.AnnotatedString(value)); copied = label }
+                            .padding(horizontal = 10.dp, vertical = 6.dp))
+                }
+            }
+        }
 
         SectionTitle("The details")
         InfoRow(Icons.Filled.Schedule, whenText(e), listOfNotNull(timeRange(e).takeIf { e.startMs != null }, duration(e)).joinToString(" · "))

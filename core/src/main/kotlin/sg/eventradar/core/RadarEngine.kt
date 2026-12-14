@@ -19,7 +19,7 @@ class RadarEngine(
     private val threads: Int = 6,
     private val log: (String) -> Unit = {},
 ) {
-    data class RunResult(val state: EngineState, val newEvents: List<Event>, val errors: Map<String, String>)
+    data class RunResult(val state: EngineState, val newEvents: List<Event>, val errors: Map<String, String>, val touchedIds: List<String> = emptyList())
 
     private class SourceOutput(
         val source: SourceConfig,
@@ -130,6 +130,43 @@ class RadarEngine(
         )
         log("Done: ${pruned.size} events, ${newEvents.size} new, ${errors.size} errors")
         return RunResult(state, newEvents, errors)
+    }
+
+    /**
+     * Adds events found in emails. An email linking to a known event only adds a source to it (no new alert);
+     * a link to a new event is fetched and read; otherwise the email text itself is read.
+     */
+    fun ingestEmails(prev: EngineState, emails: List<EmailMessage>, sourceName: String = "Email", now: Long = System.currentTimeMillis()): RunResult {
+        val events = prev.events.toMutableMap()
+        val newIds = linkedSetOf<String>()
+        val touched = linkedSetOf<String>()
+        val src = SourceConfig("email", sourceName, SourceKind.HTML_LISTING)
+        for (m in emails) {
+            val found = mutableListOf<Event>()
+            for (link in EmailExtractor.eventLinks(m)) {
+                val known = events[Text.canonicalUrl(link)]
+                if (known != null) { found += known; continue }
+                val html = runCatching { http.get(link) }.getOrNull() ?: continue
+                val e = when {
+                    link.contains("meetup.com") -> MeetupParser.parse(html, link).firstOrNull()
+                    link.contains("eventbrite.") -> EventbriteParser.parse(html, link).firstOrNull()
+                    else -> HtmlListingParser.detail(html, link, now)
+                }
+                if (e != null) found += e
+            }
+            if (found.isEmpty()) EmailExtractor.fallbackEvent(m, now)?.let { found += it }
+            for (raw in found) {
+                if (isOver(raw, now)) continue
+                val withMail = raw.copy(url = raw.url.ifBlank { "email:" + m.id })
+                val hitName = "$sourceName: " + (m.from.substringBefore('<').trim().trim('"').ifBlank { "email" })
+                val r = merge(events, withMail, src.copy(name = hitName), now) ?: continue
+                touched += r.first
+                if (r.second) newIds += r.first
+                events[r.first]?.let { events[r.first] = CareerScorer.score(it) }
+            }
+        }
+        val state = prev.copy(events = events)
+        return RunResult(state, newIds.mapNotNull { events[it] }, emptyMap(), touched.toList())
     }
 
     private fun isOver(e: Event, now: Long): Boolean {
