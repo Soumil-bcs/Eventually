@@ -61,6 +61,17 @@ object Personal {
         "environment|sustainab" to setOf(GREEN, POLICY, ENG),
     ).map { (re, t) -> Regex(re, RegexOption.IGNORE_CASE) to t }
 
+    private val commonWords = setOf("bachelor", "bachelors", "science", "sciences", "studies", "engineering", "with", "and", "honours", "degree",
+        "major", "minor", "second", "double", "specialisation", "the", "of", "in", "for", "technology", "systems", "design", "management")
+
+    /** Distinctive words from the user's course names, used to spot events about that subject. */
+    fun courseWords(p: Profile): List<String> =
+        (listOfNotNull(p.course) + p.extraProgrammes.map { it.substringAfter(": ") })
+            .flatMap { it.split(Regex("[^A-Za-z]+")) }
+            .map { it.lowercase() }
+            .filter { it.length >= 5 && it !in commonWords }
+            .distinct()
+
     /** Topics that fit the user: their own picks plus what suits their degrees. */
     fun fieldTopics(p: Profile): Set<String> {
         val courses = p.allCourses
@@ -75,6 +86,9 @@ object Personal {
             val hit = e.gains.map { it.type }.filter { it in p.interests }
             if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" } else { s -= 20; why += "Not a kind of event you picked" }
         }
+        // Courses the app has no group for (e.g. a niche SUTD course): look for the course's own words in the event.
+        courseWords(p).firstOrNull { w -> Regex("\\b" + Regex.escape(w) + "\\w*", RegexOption.IGNORE_CASE).containsMatchIn(e.title + " " + e.description.take(3000)) }
+            ?.let { s += 15; why += "Mentions $it" }
         val field = fieldTopics(p)
         if (field.isNotEmpty()) {
             val hit = e.topics.filter { it in field }
