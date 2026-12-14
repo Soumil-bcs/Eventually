@@ -88,6 +88,8 @@ enum class SourceKind {
     WATCH_PAGES,
     /** A public Telegram channel (t.me/s/<name>): each post is read like an email. */
     TELEGRAM,
+    /** A Bevy community API (gdg.community.dev/api/event_slim/...), returning JSON. */
+    BEVY,
 }
 
 @Serializable

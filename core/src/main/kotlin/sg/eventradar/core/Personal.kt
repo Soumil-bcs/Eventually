@@ -42,6 +42,10 @@ object Personal {
                 if (!multiDay) { s -= 25; why += "${slot.label}: you said you're usually busy" }
             } else if (slot != null) why += "${slot.label}: you're free"
         }
+        e.startMs?.let { start ->
+            val day = Instant.ofEpochMilli(start).atZone(SGT).toLocalDate().toEpochDay()
+            p.busyPeriods.firstOrNull { day in it.startDay..it.endDay }?.let { s -= 30; why += "During ${it.label}" }
+        }
         return Match(s.coerceIn(0, 100), why)
     }
 }

@@ -1,5 +1,6 @@
 package sg.eventradar.core
 
+import sg.eventradar.core.parse.BevyParser
 import sg.eventradar.core.parse.EventbriteParser
 import sg.eventradar.core.parse.HtmlListingParser
 import sg.eventradar.core.parse.IcsParser
@@ -258,6 +259,7 @@ class RadarEngine(
         SourceKind.HTML_LISTING -> htmlListing(s, st, now)
         SourceKind.WATCH_PAGES -> watchPages(s, now)
         SourceKind.TELEGRAM -> telegram(s, st, now)
+        SourceKind.BEVY -> SourceOutput(s, BevyParser.parse(http.get(s.url), s.name))
     }
 
     /** Reads an event page found in a link, with the parser that suits the site. */

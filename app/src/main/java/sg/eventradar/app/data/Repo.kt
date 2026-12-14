@@ -26,9 +26,24 @@ import sg.eventradar.core.RadarEngine
 import sg.eventradar.core.SourceConfig
 import java.io.File
 
+@Serializable
+enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black") }
+
 /** What the user has done in the app. Stored on the phone only. */
 @Serializable
 data class UserState(
+    val onboarded: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val showIneligible: Boolean = false,
+    val showLowMatches: Boolean = false,
+    /** One notification a day listing yesterday's good matches. */
+    val digestOn: Boolean = true,
+    val digestHour: Int = 8,
+    val lastDigestMs: Long = 0,
+    /** Also alert straight away for top matches (off by default: one notification a day). */
+    val instantTopAlerts: Boolean = false,
+    val remindersOn: Boolean = true,
+    val registrationAlertsOn: Boolean = true,
     val interested: Set<String> = emptySet(),
     val going: Set<String> = emptySet(),
     val hidden: Set<String> = emptySet(),
@@ -37,7 +52,9 @@ data class UserState(
     val notes: Map<String, String> = emptyMap(),
     val reminded: Set<String> = emptySet(),
     val disabledSources: Set<String> = emptySet(),
-    val alertMinScore: Int = 30,
+    /** Sources that are off by default but the user turned on. */
+    val extraSources: Set<String> = emptySet(),
+    val alertMinScore: Int = 40,
     val notificationsOn: Boolean = true,
     val baselineDone: Boolean = false,
     val mailLastUid: Long = 0,
@@ -66,6 +83,9 @@ object Repo {
     val profile: StateFlow<Profile> = _profile
     private val _eligibility = MutableStateFlow<Map<String, EligibilityResult>>(emptyMap())
     val eligibility: StateFlow<Map<String, EligibilityResult>> = _eligibility
+    private val _matches = MutableStateFlow<Map<String, sg.eventradar.core.Personal.Match>>(emptyMap())
+    /** Personal match per event (career score adjusted for the user's interests and free times). */
+    val matches: StateFlow<Map<String, sg.eventradar.core.Personal.Match>> = _matches
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _mail = MutableStateFlow<MailAccount?>(null)
@@ -85,8 +105,9 @@ object Repo {
                 ?.let { runCatching { json.decodeFromString<Profile>(it) }.getOrNull() } ?: Profile()
             _mail.value = SecureStore.read(File(dir, "mail.bin"))?.let { runCatching { json.decodeFromString<MailAccount>(it) }.getOrNull() }
             // Keep eligibility verdicts up to date whenever events or the profile change.
-            combine(_engine, _profile) { st, p -> st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } }
-                .onEach { _eligibility.value = it }
+            combine(_engine, _profile) { st, p ->
+                st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } to st.events.mapValues { (_, e) -> sg.eventradar.core.Personal.match(e, p) }
+            }.onEach { (el, m) -> _eligibility.value = el; _matches.value = m }
                 .launchIn(scope)
             loaded = true
         }
@@ -170,8 +191,30 @@ object Repo {
     }
 
     fun sources(): List<SourceConfig> {
-        val off = _user.value.disabledSources
-        return DefaultSources.all.map { if (it.id in off) it.copy(enabled = false) else it }
+        val u = _user.value
+        return DefaultSources.all.map {
+            when {
+                it.id in u.disabledSources -> it.copy(enabled = false)
+                it.id in u.extraSources -> it.copy(enabled = true)
+                else -> it
+            }
+        }
+    }
+
+    fun toggleSource(id: String) {
+        val on = sources().firstOrNull { it.id == id }?.enabled ?: return
+        updateUser { u ->
+            if (on) u.copy(disabledSources = u.disabledSources + id, extraSources = u.extraSources - id)
+            else u.copy(disabledSources = u.disabledSources - id, extraSources = u.extraSources + id)
+        }
+    }
+
+    /** Would the user want this event: not hidden, a good enough personal match, and open to them unless they chose to see everything. */
+    fun wanted(e: sg.eventradar.core.Event, u: UserState = _user.value, p: Profile = _profile.value): Boolean {
+        if (e.id in u.hidden) return false
+        if (sg.eventradar.core.Personal.match(e, p).score < u.alertMinScore) return false
+        if (!u.showIneligible && !p.isEmpty && EligibilityChecker.check(e, p).status == sg.eventradar.core.EligibilityStatus.NOT_ELIGIBLE) return false
+        return true
     }
 
     fun updateUser(change: (UserState) -> UserState) {
@@ -190,7 +233,7 @@ object Repo {
             val fromMail = checkMail()
             synchronized(this@Repo) { write("engine.json", _engine.value) }
             val fresh = (result.newEvents + fromMail).distinctBy { it.id }
-            Notifier.afterRefresh(context, fresh, _engine.value)
+            Notifier.afterRefresh(context, fresh, _engine.value, result.registrationOpened)
             fresh.size
         } finally {
             _refreshing.value = false

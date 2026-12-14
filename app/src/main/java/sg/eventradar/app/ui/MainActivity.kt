@@ -3,35 +3,25 @@ package sg.eventradar.app.ui
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.graphics.Color as AColor
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,14 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import sg.eventradar.app.data.Repo
+import sg.eventradar.app.data.ThemeMode
 import sg.eventradar.app.work.Notifier
 import sg.eventradar.app.work.RefreshWorker
-import sg.eventradar.core.CareerScorer
 
 class EventRadarApp : Application() {
     override fun onCreate() {
@@ -61,19 +52,40 @@ class EventRadarApp : Application() {
 
 class MainActivity : ComponentActivity() {
     private val openEvent = mutableStateOf<String?>(null)
+    private val openTab = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Repo.init(this)
-        openEvent.value = intent?.getStringExtra(Notifier.EXTRA_EVENT)
-        handleShare(intent)
-        setContent { RadarTheme { AppRoot(openEvent.value) { openEvent.value = it } } }
+        readIntent(intent)
+        setContent {
+            val user by Repo.user.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val dark = user.themeMode == ThemeMode.AMOLED || user.themeMode == ThemeMode.DARK || (user.themeMode == ThemeMode.SYSTEM && systemDark)
+            LaunchedEffect(dark) {
+                val style = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            RadarTheme(user.themeMode) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (!LocalAmoled.current) BlobBackground()
+                        AppRoot(openEvent.value, { openEvent.value = it }, openTab.value) { openTab.value = null }
+                    }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(Notifier.EXTRA_EVENT)?.let { openEvent.value = it }
+        readIntent(intent)
+    }
+
+    private fun readIntent(intent: Intent?) {
+        intent?.getStringExtra(Notifier.EXTRA_EVENT)?.let { openEvent.value = it }
+        intent?.getStringExtra(Notifier.EXTRA_TAB)?.let { openTab.value = it; openEvent.value = null }
         handleShare(intent)
     }
 
@@ -93,10 +105,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { DISCOVER("Discover"), SAVED("Saved"), PLACES("Places"), SOURCES("You") }
-
 @Composable
-private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
+private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTab: String?, tabHandled: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val engine by Repo.engineState.collectAsState()
@@ -104,31 +114,44 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
     val refreshing by Repo.refreshing.collectAsState()
     val profile by Repo.profile.collectAsState()
     val eligibility by Repo.eligibility.collectAsState()
+    val matches by Repo.matches.collectAsState()
     val mail by Repo.mail.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(Tab.DISCOVER) }
+    var tab by rememberSaveable { mutableStateOf("discover") }
+    var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var places by rememberSaveable { mutableStateOf(false) }
 
-    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) { tab = requestedTab; places = false; tabHandled() }
+    }
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        // Refresh on open if the last run is more than 10 minutes old.
+        // Check again on open if the last run is more than 10 minutes old.
         if (System.currentTimeMillis() - engine.lastRunMs > 10 * 60_000L) scope.launch { runCatching { Repo.refresh(ctx) } }
     }
 
-    val events = remember(engine) { engine.events.values.toList() }
-    val detail = detailId?.let { engine.events[it] }
-    val newCount = events.count { isNew(it, user) && it.score >= CareerScorer.MIN_SHOWN && it.id !in user.hidden }
+    if (!user.onboarded) {
+        Onboarding(profile, user) {
+            Repo.updateUser { it.copy(onboarded = true) }
+            tab = "discover"
+            scope.launch { runCatching { Repo.refresh(ctx) } }
+        }
+        return
+    }
 
-    fun toggleInterested(id: String) = Repo.updateUser { u ->
-        if (id in u.interested || id in u.going) u.copy(interested = u.interested - id, going = u.going - id) else u.copy(interested = u.interested + id)
+    val events = remember(engine) { engine.events.values.toList() }
+    fun toggleSaved(id: String) = Repo.updateUser { u ->
+        if (id in u.kept) u.copy(interested = u.interested - id, going = u.going - id) else u.copy(interested = u.interested + id)
     }
     fun open(id: String) { Repo.updateUser { it.copy(opened = it.opened + id) }; setDetail(id) }
+    val feed = FeedCtx(user, profile, matches, eligibility, onOpen = { open(it.id) }, onToggleSave = { toggleSaved(it.id) })
 
+    val detail = detailId?.let { engine.events[it] }
     if (detail != null) {
         BackHandler { setDetail(null) }
         DetailScreen(
-            e = detail, user = user,
+            e = detail, user = user, match = matches[detail.id], eligibility = eligibility[detail.id],
+            hasProfile = !profile.isEmpty, regFields = profile.registrationFields(),
             onBack = { setDetail(null) },
-            onToggleInterested = { toggleInterested(detail.id) },
+            onToggleSaved = { toggleSaved(detail.id) },
             onToggleGoing = {
                 Repo.updateUser { u -> if (detail.id in u.going) u.copy(going = u.going - detail.id) else u.copy(going = u.going + detail.id, interested = u.interested + detail.id) }
             },
@@ -139,65 +162,40 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
                     u.copy(prepDone = u.prepDone + (detail.id to if (i in cur) cur - i else cur + i))
                 }
             },
-            onNote = { n -> Repo.updateUser { it.copy(notes = it.notes + (detail.id to n)) } },
-            eligibility = eligibility[detail.id],
-            hasProfile = !profile.isEmpty,
-            onEditProfile = { setDetail(null); tab = Tab.SOURCES },
-            regFields = profile.registrationFields(),
+            onEditProfile = { setDetail(null); tab = "settings"; settingsPage = SettingsPage.DETAILS },
         )
         return
     }
+    if (places) {
+        BackHandler { places = false }
+        PlacesScreen(events, feed) { places = false }
+        return
+    }
+    BackHandler(enabled = tab == "settings" && settingsPage != null) { settingsPage = null }
+    BackHandler(enabled = tab != "discover" && settingsPage == null) { tab = "discover" }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
-                        icon = {
-                            val icon = when (t) {
-                                Tab.DISCOVER -> Icons.Filled.Explore
-                                Tab.SAVED -> Icons.Filled.Bookmarks
-                                Tab.PLACES -> Icons.Filled.Place
-                                Tab.SOURCES -> Icons.Filled.Person
-                            }
-                            if (t == Tab.DISCOVER && newCount > 0) BadgedBox(badge = { Badge(containerColor = Orange) { Text("$newCount") } }) { Icon(icon, t.label) }
-                            else Icon(icon, t.label)
-                        },
-                        label = { Text(t.label, fontWeight = FontWeight.SemiBold) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Orange, selectedTextColor = Orange, indicatorColor = Orange.copy(alpha = 0.12f)),
-                    )
-                }
-            }
-        },
-    ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad).statusBarsPadding()) {
-            when (tab) {
-                Tab.DISCOVER -> DiscoverScreen(events, user, refreshing, engine.lastRunMs,
-                    onRefresh = { scope.launch { runCatching { Repo.refresh(ctx, force = false) } } },
-                    onOpen = { open(it.id) }, onToggleSave = { toggleInterested(it.id) },
-                    eligibility = eligibility, hasProfile = !profile.isEmpty)
-                Tab.SAVED -> SavedScreen(events, user, onOpen = { open(it.id) }, onToggleSave = { toggleInterested(it.id) })
-                Tab.PLACES -> PlacesScreen(events, user, onOpen = { open(it.id) })
-                Tab.SOURCES -> SourcesScreen(
-                    state = engine, sources = Repo.sources(), user = user, refreshing = refreshing,
-                    onToggleSource = { id -> Repo.updateUser { u -> u.copy(disabledSources = if (id in u.disabledSources) u.disabledSources - id else u.disabledSources + id) } },
-                    onAlertScore = { s -> Repo.updateUser { it.copy(alertMinScore = s) } },
-                    onNotifications = { on -> Repo.updateUser { it.copy(notificationsOn = on) } },
-                    onRefreshAll = { RefreshWorker.runNow(ctx, force = true) },
-                    header = {
-                        ProfileAndDataSection(
-                            profile = profile,
-                            onSave = { Repo.saveProfile(it) },
-                            onDeleteProfile = { Repo.deleteProfile() },
-                            onClearActivity = { Repo.clearActivity() },
-                            onDeleteEverything = { Repo.deleteEverything() },
-                        )
-                        EmailSection(mail, user)
-                    },
-                )
-            }
+    val now = System.currentTimeMillis()
+    val picksCount = remember(events, user, profile) {
+        events.count { it.firstSeenMs > user.lastDigestMs && it.id !in user.opened && now - it.firstSeenMs < 7 * 86_400_000L && Repo.wanted(it, user, profile) }
+    }
+    Box(Modifier.fillMaxSize()) {
+        when (tab) {
+            "foryou" -> ForYouScreen(events, feed) { tab = "settings"; settingsPage = SettingsPage.LOOKING }
+            "saved" -> SavedScreen(events, feed)
+            "settings" -> SettingsScreen(settingsPage, { settingsPage = it }, engine, user, profile, mail, refreshing)
+            else -> DiscoverScreen(events, feed, refreshing, engine.lastRunMs,
+                onRefresh = { scope.launch { runCatching { Repo.refresh(ctx, force = false) } } },
+                onPlaces = { places = true })
         }
+        PillNav(
+            listOf(
+                NavItem("discover", "Discover", Icons.Filled.Explore),
+                NavItem("foryou", "For you", Icons.Filled.AutoAwesome, picksCount),
+                NavItem("saved", "Saved", Icons.Filled.Favorite),
+                NavItem("settings", "Settings", Icons.Filled.Settings),
+            ),
+            tab, { tab = it; if (it == "settings") settingsPage = null },
+            Modifier.align(Alignment.BottomCenter),
+        )
     }
 }

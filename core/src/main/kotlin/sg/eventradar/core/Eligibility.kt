@@ -8,6 +8,10 @@ enum class Citizenship(val label: String) { SINGAPOREAN("Singapore citizen"), PR
 @Serializable
 enum class TimeSlot(val label: String) { WEEKDAY_DAY("Weekday daytime"), WEEKDAY_EVENING("Weekday evenings"), WEEKEND("Weekends") }
 
+/** Days the user is busy (e.g. exam weeks), as epoch days in Singapore time, inclusive. */
+@Serializable
+data class BusyPeriod(val label: String, val startDay: Long, val endDay: Long)
+
 @Serializable
 enum class Gender(val label: String) { MALE("Male"), FEMALE("Female"), OTHER("Other / prefer not to say") }
 
@@ -41,6 +45,7 @@ data class Profile(
     val interests: Set<GainType> = emptySet(),
     val topics: Set<String> = emptySet(),
     val freeTimes: Set<TimeSlot> = emptySet(),
+    val busyPeriods: List<BusyPeriod> = emptyList(),
 ) {
     val allCourses: String get() = (listOfNotNull(course) + extraProgrammes).joinToString(" | ")
     /** Label -> value for the registration details that are filled in. */

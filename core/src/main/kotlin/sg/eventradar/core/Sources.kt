@@ -32,14 +32,14 @@ object DefaultSources {
             everyMinutes = 60,
         ),
         SourceConfig("ntu", "NTU events", SourceKind.HTML_LISTING, "https://www.ntu.edu.sg/events", linkPattern = """ntu\.edu\.sg/.*events?/[^?#]+/[^?#]+""", everyMinutes = 180),
-        SourceConfig("nus", "NUS events", SourceKind.HTML_LISTING, "https://www.nus.edu.sg/events", linkPattern = """nus\.edu\.sg/.*events?/[^?#]+""", everyMinutes = 180),
-        SourceConfig("smu", "SMU events", SourceKind.HTML_LISTING, "https://www.smu.edu.sg/events", linkPattern = """smu\.edu\.sg/events/[^?#]+""", everyMinutes = 180),
-        SourceConfig("sginnovate", "SGInnovate", SourceKind.HTML_LISTING, "https://www.sginnovate.com/events", linkPattern = """sginnovate\.com/events/[^?#]+""", everyMinutes = 180, note = "Deep tech and AI talks."),
-        SourceConfig("govtech-stack", "GovTech STACK meetups", SourceKind.HTML_LISTING, "https://www.developer.tech.gov.sg/communities/events/stack-meetups/", linkPattern = """(meetup\.com|luma\.com|lu\.ma|eventbrite\.sg)/.+""", everyMinutes = 360),
+        SourceConfig("nus", "NUS Computing events", SourceKind.HTML_LISTING, "https://events.comp.nus.edu.sg/", linkPattern = """events\.comp\.nus\.edu\.sg/.+/.+""", everyMinutes = 180, note = "NUS School of Computing talks, career fairs and workshops."),
+        SourceConfig("smu", "SMU Computing events", SourceKind.HTML_LISTING, "https://sis.smu.edu.sg/events", linkPattern = """sis\.smu\.edu\.sg/events/[^?#]+""", everyMinutes = 180),
+        SourceConfig("sginnovate", "SGInnovate", SourceKind.HTML_LISTING, "https://www.sginnovate.com/events", linkPattern = """sginnovate\.com/event/[^?#/]+""", everyMinutes = 180, note = "Deep tech and AI talks."),
+        SourceConfig("govtech-stack", "GovTech STACK meetups", SourceKind.HTML_LISTING, "https://www.developer.tech.gov.sg/communities/events/stack-meetups/", note = "This site blocks some networks, so it may stay empty.", linkPattern = """(meetup\.com|luma\.com|lu\.ma|eventbrite\.sg)/.+""", everyMinutes = 360),
         SourceConfig("govtech-events", "GovTech events", SourceKind.HTML_LISTING, "https://www.tech.gov.sg/events/", linkPattern = """tech\.gov\.sg/events/[^?#]+""", everyMinutes = 360),
         SourceConfig("devevents-meetups", "dev.events: Singapore meetups", SourceKind.HTML_LISTING, "https://dev.events/meetups/AS/SG/Singapore/tech", linkPattern = """dev\.events/meetups/[^?#]+-[a-z0-9]{6,}$""", everyMinutes = 180),
         SourceConfig("devevents-conf", "dev.events: Singapore conferences", SourceKind.HTML_LISTING, "https://dev.events/AS/SG/tech", linkPattern = """dev\.events/conferences/[^?#]+""", everyMinutes = 360),
-        SourceConfig("gdg-sg", "Google Developer Groups Singapore", SourceKind.HTML_LISTING, "https://gdg.community.dev/gdg-singapore/", linkPattern = """gdg\.community\.dev/events/details/[^?#]+""", everyMinutes = 360),
+        SourceConfig("gdg-sg", "Google Developer Groups Singapore", SourceKind.BEVY, "https://gdg.community.dev/api/event_slim/for_chapter/495/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date", everyMinutes = 360, note = "DevFest, Build with AI and monthly GDG meetups."),
         SourceConfig(
             "watchlist", "Official sites of student hackathons & competitions", SourceKind.WATCH_PAGES, everyMinutes = 360,
             queries = listOf(
@@ -52,6 +52,6 @@ object DefaultSources {
         ),
         SourceConfig("tg-hackathonsinsg", "Telegram: Hackathons in SG", SourceKind.TELEGRAM, "https://t.me/s/hackathonsinsg", everyMinutes = 120),
         SourceConfig("tg-nushackers", "Telegram: NUS Hackers", SourceKind.TELEGRAM, "https://t.me/s/nushackers", everyMinutes = 120),
-        SourceConfig("peatix", "Peatix: Singapore", SourceKind.HTML_LISTING, "https://peatix.com/search?country=SG&q=career", linkPattern = """peatix\.com/event/\d+""", everyMinutes = 180),
+        SourceConfig("peatix", "Peatix: Singapore", SourceKind.HTML_LISTING, "https://peatix.com/search?country=SG&q=career", linkPattern = """peatix\.com/event/\d+""", everyMinutes = 180, enabled = false, note = "Peatix search only works inside a browser, so it is off."),
     )
 }
