@@ -1,7 +1,12 @@
 package sg.eventradar.app.data
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -12,6 +17,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import sg.eventradar.app.work.Notifier
 import sg.eventradar.core.DefaultSources
+import sg.eventradar.core.EligibilityChecker
+import sg.eventradar.core.EligibilityResult
+import sg.eventradar.core.Profile
 import sg.eventradar.core.EngineState
 import sg.eventradar.core.OkHttpFetcher
 import sg.eventradar.core.RadarEngine
@@ -49,6 +57,13 @@ object Repo {
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing
 
+    private val _profile = MutableStateFlow(Profile())
+    /** Private: stored encrypted on the phone only. */
+    val profile: StateFlow<Profile> = _profile
+    private val _eligibility = MutableStateFlow<Map<String, EligibilityResult>>(emptyMap())
+    val eligibility: StateFlow<Map<String, EligibilityResult>> = _eligibility
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     @Volatile private var loaded = false
 
     fun init(context: Context) {
@@ -58,6 +73,12 @@ object Repo {
             dir = context.filesDir
             _engine.value = read("engine.json") ?: EngineState()
             _user.value = read("user.json") ?: UserState()
+            _profile.value = SecureStore.read(File(dir, "profile.bin"))
+                ?.let { runCatching { json.decodeFromString<Profile>(it) }.getOrNull() } ?: Profile()
+            // Keep eligibility verdicts up to date whenever events or the profile change.
+            combine(_engine, _profile) { st, p -> st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } }
+                .onEach { _eligibility.value = it }
+                .launchIn(scope)
             loaded = true
         }
     }
@@ -70,6 +91,30 @@ object Repo {
         val tmp = File(dir, "$name.tmp")
         tmp.writeText(json.encodeToString(kotlinx.serialization.serializer<T>(), value))
         tmp.renameTo(File(dir, name))
+    }
+
+    fun saveProfile(p: Profile) {
+        _profile.value = p
+        synchronized(this) { SecureStore.write(File(dir, "profile.bin"), json.encodeToString(Profile.serializer(), p)) }
+    }
+
+    fun deleteProfile() {
+        _profile.value = Profile()
+        File(dir, "profile.bin").delete()
+    }
+
+    /** Saved events, Going, notes and checklists (keeps the event list). */
+    fun clearActivity() = updateUser { it.copy(interested = emptySet(), going = emptySet(), hidden = emptySet(), opened = emptySet(), prepDone = emptyMap(), notes = emptyMap(), reminded = emptySet()) }
+
+    /** Wipes everything the app has stored and destroys the encryption key. */
+    fun deleteEverything() {
+        synchronized(this) {
+            dir.listFiles()?.forEach { it.deleteRecursively() }
+            SecureStore.destroyKey()
+            _profile.value = Profile()
+            _user.value = UserState()
+            _engine.value = EngineState()
+        }
     }
 
     fun sources(): List<SourceConfig> {

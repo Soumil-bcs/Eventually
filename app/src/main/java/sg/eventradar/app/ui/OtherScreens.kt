@@ -107,11 +107,13 @@ fun SourcesScreen(
     onAlertScore: (Int) -> Unit,
     onNotifications: (Boolean) -> Unit,
     onRefreshAll: () -> Unit,
+    header: @Composable () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Text("Sources & alerts", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+            Text("You", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 16.dp, top = 12.dp))
+            header()
             SectionTitle("Alerts")
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

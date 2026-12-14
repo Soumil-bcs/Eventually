@@ -25,6 +25,8 @@ import sg.eventradar.app.R
 import sg.eventradar.app.data.Repo
 import sg.eventradar.app.ui.MainActivity
 import sg.eventradar.app.ui.whenText
+import sg.eventradar.core.EligibilityChecker
+import sg.eventradar.core.EligibilityStatus
 import sg.eventradar.core.EngineState
 import sg.eventradar.core.Event
 import java.util.concurrent.TimeUnit
@@ -92,7 +94,9 @@ object Notifier {
         val canPost = user.notificationsOn && allowed(context)
         val now = System.currentTimeMillis()
 
+        val profile = Repo.profile.value
         val relevant = newEvents.filter { it.score >= user.alertMinScore && it.id !in user.hidden }
+            .filter { profile.isEmpty || EligibilityChecker.check(it, profile).status != EligibilityStatus.NOT_ELIGIBLE }
             .sortedByDescending { it.score }
 
         if (!user.baselineDone) {

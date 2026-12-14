@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import sg.eventradar.app.data.UserState
 import sg.eventradar.core.CareerScorer
+import sg.eventradar.core.EligibilityResult
+import sg.eventradar.core.EligibilityStatus
 import sg.eventradar.core.Event
 import sg.eventradar.core.GainType
 import sg.eventradar.core.SGT
@@ -77,7 +79,10 @@ fun DiscoverScreen(
     onRefresh: () -> Unit,
     onOpen: (Event) -> Unit,
     onToggleSave: (Event) -> Unit,
+    eligibility: Map<String, EligibilityResult> = emptyMap(),
+    hasProfile: Boolean = false,
 ) {
+    var hideIneligible by rememberSaveable { mutableStateOf(true) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var whenF by rememberSaveable { mutableStateOf(TimeFilter.ALL) }
@@ -89,9 +94,10 @@ fun DiscoverScreen(
     var sortMenu by remember { mutableStateOf(false) }
 
     val now = System.currentTimeMillis()
-    val visible = remember(events, user, query, whenF, gainF, onlyNew, onlyFree, showLow, sort) {
+    val visible = remember(events, user, query, whenF, gainF, onlyNew, onlyFree, showLow, sort, eligibility, hideIneligible) {
         events.asSequence()
             .filter { it.id !in user.hidden }
+            .filter { !hideIneligible || eligibility[it.id]?.status != EligibilityStatus.NOT_ELIGIBLE }
             .filter { showLow || it.score >= CareerScorer.MIN_SHOWN }
             .filter { gainF == null || it.gains.any { g -> g.type == gainF } }
             .filter { !onlyNew || isNew(it, user) }
@@ -163,6 +169,7 @@ fun DiscoverScreen(
                     item { Chip("🆕 New ($newCount)", onlyNew) { onlyNew = !onlyNew } }
                     items(TimeFilter.entries) { w -> Chip(w.label, whenF == w) { whenF = w } }
                     item { Chip("Free", onlyFree) { onlyFree = !onlyFree } }
+                    if (hasProfile) item { Chip("Hide ones I can't attend", hideIneligible) { hideIneligible = !hideIneligible } }
                     item { Chip("Show low matches", showLow) { showLow = !showLow } }
                 }
                 // Category badges (colour-coded)
@@ -190,12 +197,12 @@ fun DiscoverScreen(
                         )
                     }
                     items(list, key = { it.id }) { e ->
-                        EventCard(e, isNew(e, user), e.id in user.kept, { onOpen(e) }, { onToggleSave(e) })
+                        EventCard(e, isNew(e, user), e.id in user.kept, { onOpen(e) }, { onToggleSave(e) }, eligibility = eligibility[e.id]?.status)
                     }
                 }
             } else {
                 items(visible, key = { it.id }) { e ->
-                    EventCard(e, isNew(e, user), e.id in user.kept, { onOpen(e) }, { onToggleSave(e) }, showDate = true)
+                    EventCard(e, isNew(e, user), e.id in user.kept, { onOpen(e) }, { onToggleSave(e) }, showDate = true, eligibility = eligibility[e.id]?.status)
                 }
             }
         }

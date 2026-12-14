@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { DISCOVER("Discover"), SAVED("Saved"), PLACES("Places"), SOURCES("Sources") }
+private enum class Tab(val label: String) { DISCOVER("Discover"), SAVED("Saved"), PLACES("Places"), SOURCES("You") }
 
 @Composable
 private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
@@ -83,6 +83,8 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
     val engine by Repo.engineState.collectAsState()
     val user by Repo.user.collectAsState()
     val refreshing by Repo.refreshing.collectAsState()
+    val profile by Repo.profile.collectAsState()
+    val eligibility by Repo.eligibility.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.DISCOVER) }
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -118,6 +120,9 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
                 }
             },
             onNote = { n -> Repo.updateUser { it.copy(notes = it.notes + (detail.id to n)) } },
+            eligibility = eligibility[detail.id],
+            hasProfile = !profile.isEmpty,
+            onEditProfile = { setDetail(null); tab = Tab.SOURCES },
         )
         return
     }
@@ -134,7 +139,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
                                 Tab.DISCOVER -> Icons.Filled.Explore
                                 Tab.SAVED -> Icons.Filled.Bookmarks
                                 Tab.PLACES -> Icons.Filled.Place
-                                Tab.SOURCES -> Icons.Filled.Tune
+                                Tab.SOURCES -> Icons.Filled.Person
                             }
                             if (t == Tab.DISCOVER && newCount > 0) BadgedBox(badge = { Badge(containerColor = Orange) { Text("$newCount") } }) { Icon(icon, t.label) }
                             else Icon(icon, t.label)
@@ -150,7 +155,8 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
             when (tab) {
                 Tab.DISCOVER -> DiscoverScreen(events, user, refreshing, engine.lastRunMs,
                     onRefresh = { scope.launch { runCatching { Repo.refresh(ctx, force = false) } } },
-                    onOpen = { open(it.id) }, onToggleSave = { toggleInterested(it.id) })
+                    onOpen = { open(it.id) }, onToggleSave = { toggleInterested(it.id) },
+                    eligibility = eligibility, hasProfile = !profile.isEmpty)
                 Tab.SAVED -> SavedScreen(events, user, onOpen = { open(it.id) }, onToggleSave = { toggleInterested(it.id) })
                 Tab.PLACES -> PlacesScreen(events, user, onOpen = { open(it.id) })
                 Tab.SOURCES -> SourcesScreen(
@@ -159,6 +165,15 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit) {
                     onAlertScore = { s -> Repo.updateUser { it.copy(alertMinScore = s) } },
                     onNotifications = { on -> Repo.updateUser { it.copy(notificationsOn = on) } },
                     onRefreshAll = { RefreshWorker.runNow(ctx, force = true) },
+                    header = {
+                        ProfileAndDataSection(
+                            profile = profile,
+                            onSave = { Repo.saveProfile(it) },
+                            onDeleteProfile = { Repo.deleteProfile() },
+                            onClearActivity = { Repo.clearActivity() },
+                            onDeleteEverything = { Repo.deleteEverything() },
+                        )
+                    },
                 )
             }
         }
