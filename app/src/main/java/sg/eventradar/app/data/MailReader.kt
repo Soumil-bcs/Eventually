@@ -14,7 +14,7 @@ import javax.mail.internet.MimeMessage
 
 /** Login for the separate inbox that only receives forwarded event emails. Stored encrypted. */
 @Serializable
-data class MailAccount(val email: String, val appPassword: String, val host: String = "imap.gmail.com")
+data class MailAccount(val email: String, val appPassword: String, val host: String = "imap.gmail.com", val folder: String = "INBOX")
 
 /** Reads new messages from the radar inbox over IMAP (read-only: nothing is changed or deleted there). */
 object MailReader {
@@ -30,14 +30,17 @@ object MailReader {
 
     /** Returns null if the login works, otherwise a short error. */
     fun test(acc: MailAccount): String? = runCatching {
-        session().getStore("imaps").use { it.connect(acc.host, acc.email, acc.appPassword) }
+        session().getStore("imaps").use { store ->
+            store.connect(acc.host, acc.email, acc.appPassword)
+            if (!store.getFolder(acc.folder).exists()) return "Signed in, but there's no label or folder called '${acc.folder}'"
+        }
         null
     }.getOrElse { it.message ?: it.javaClass.simpleName }
 
     fun fetch(acc: MailAccount, sinceUid: Long, max: Int = 40): Batch {
         session().getStore("imaps").use { store ->
             store.connect(acc.host, acc.email, acc.appPassword)
-            val inbox = store.getFolder("INBOX") as IMAPFolder
+            val inbox = store.getFolder(acc.folder) as IMAPFolder
             inbox.open(Folder.READ_ONLY)
             try {
                 val msgs: Array<Message> = if (sinceUid <= 0) {
