@@ -10,6 +10,7 @@ import sg.eventradar.core.Dates
 import sg.eventradar.core.Event
 import sg.eventradar.core.RegStatus
 import sg.eventradar.core.Text
+import sg.eventradar.core.arr
 import sg.eventradar.core.bool
 import sg.eventradar.core.dbl
 import sg.eventradar.core.get
@@ -317,6 +318,38 @@ object TelegramParser {
                     subject = text.lineSequence().firstOrNull { it.isNotBlank() }?.take(140) ?: "",
                     text = text, html = html2, receivedMs = time ?: System.currentTimeMillis(),
                 ),
+            )
+        }
+    }
+}
+
+
+/** Bevy-run community sites (gdg.community.dev): the public event_slim API returns {"results":[...]} as JSON. */
+object BevyParser {
+    fun parse(body: String, organiser: String): List<Event> {
+        val root = runCatching { lenientJson.parseToJsonElement(body) }.getOrNull() ?: return emptyList()
+        val items = root["results"].arr() ?: root.arr() ?: return emptyList()
+        return items.mapNotNull { it.obj() }.mapNotNull { o: JsonObject ->
+            val title = o["title"].str() ?: return@mapNotNull null
+            val url = o["url"].str() ?: return@mapNotNull null
+            val type = o["event_type_title"].str().orEmpty()
+            val online = type.contains("virtual", true) || type.contains("online", true)
+            val venue = o["venue_name"].str()
+            val pic = o["cropped_picture_url"].str() ?: o["picture"]["url"].str() ?: o["cropped_banner_url"].str()
+            Event(
+                id = Text.canonicalUrl(url),
+                title = title.trim(),
+                description = Text.htmlToText(o["description_short"].str() ?: o["description"].str()).let { d -> if (type.isNotBlank()) "$type. $d" else d },
+                startMs = Dates.parse(o["start_date"].str())?.ms,
+                endMs = Dates.parse(o["end_date"].str())?.ms,
+                venueName = if (online) "Online" else venue,
+                address = listOfNotNull(o["venue_address"].str(), o["venue_city"].str()).joinToString(", ").ifBlank { null },
+                isOnline = online,
+                organiser = o["chapter"]["title"].str() ?: organiser,
+                url = url,
+                registerUrl = url,
+                imageUrl = pic,
+                registration = RegStatus.OPEN,
             )
         }
     }

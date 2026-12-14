@@ -1,0 +1,30 @@
+package sg.eventradar.core
+
+import sg.eventradar.core.parse.BevyParser
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class BevyTest {
+    @Test
+    fun readsGdgApi() {
+        val body = """{"count":1,"results":[{"id":1,"title":"Build with AI Singapore","start_date":"2027-01-20T18:30:00+08:00",
+            "end_date":"2027-01-20T21:00:00+08:00","url":"https://gdg.community.dev/events/details/google-gdg-singapore-presents-build-with-ai/",
+            "event_type_title":"Workshop","description_short":"Hands-on Gemini workshop","venue_name":"Google Singapore"}]}"""
+        val e = BevyParser.parse(body, "GDG Singapore").single()
+        assertEquals("Build with AI Singapore", e.title)
+        assertEquals("Google Singapore", e.venueName)
+        assertEquals(Dates.parse("2027-01-20T18:30:00+08:00")!!.ms, e.startMs)
+    }
+}
+
+class BusyTest {
+    @Test
+    fun examWeeksLowerTheMatch() {
+        val start = Dates.parse("2027-04-27T19:00:00+08:00")!!.ms
+        val e = Event(id = "x", title = "AI talk", startMs = start, url = "https://x", score = 60)
+        val day = java.time.LocalDate.of(2027, 4, 27).toEpochDay()
+        val p = Profile(busyPeriods = listOf(BusyPeriod("exams", day - 2, day + 10)))
+        assertEquals(30, Personal.match(e, p).score)
+        assertEquals(60, Personal.match(e, Profile()).score)
+    }
+}

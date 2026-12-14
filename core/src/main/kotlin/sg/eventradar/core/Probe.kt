@@ -1,5 +1,7 @@
 package sg.eventradar.core
 
+import sg.eventradar.core.parse.HtmlListingParser
+
 /**
  * Live check of every source, run in CI: prints what each source returns so broken ones are visible.
  * Run with: SKIP_ANDROID=1 ./gradlew :core:probe
@@ -30,14 +32,22 @@ private fun diagnose(url: String) {
 fun main() {
     if (System.getenv("PROBE_DIAG") != null) {
         listOf(
-            "https://www.ntu.edu.sg/events", "https://www.ntu.edu.sg/news/events",
-            "https://www.nus.edu.sg/events", "https://news.nus.edu.sg/events/", "https://www.comp.nus.edu.sg/news-events/events/",
-            "https://www.smu.edu.sg/events", "https://www.sginnovate.com/events",
-            "https://www.tech.gov.sg/events/", "https://www.developer.tech.gov.sg/communities/events/stack-meetups/",
-            "https://gdg.community.dev/gdg-singapore/", "https://gdg.community.dev/api/chapter_region/",
-            "https://peatix.com/search?country=SG&q=career", "https://peatix.com/search/events?q=career&country=SG&p=1&size=20",
-            "https://luma.com/claudesg",
-        ).forEach(::diagnose)
+            "https://www.ntu.edu.sg/computing/news-events/events", "https://www.ntu.edu.sg/careers/events",
+            "https://www.ntu.edu.sg/life-at-ntu/student-life/events", "https://www.ntu.edu.sg/innovation/news-events",
+            "https://events.comp.nus.edu.sg/", "https://nus.edu.sg/cfg/events", "https://sis.smu.edu.sg/events",
+            "https://gdg.community.dev/api/event_slim/for_chapter/495/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date",
+                ).forEach(::diagnose)
+        println("\n--- detail pages")
+        listOf(
+            "https://www.tech.gov.sg/events/industry-engagement-2026/",
+            "https://www.sginnovate.com/event/roast-my-techstack-12",
+            "https://gdg.community.dev/events/details/google-gdg-singapore-presents-google-builders-night-building-next-gen-ai-agents/",
+        ).forEach { u ->
+            runCatching {
+                val e = HtmlListingParser.detail(OkHttpFetcher().get(u), u, System.currentTimeMillis())
+                println("$u -> ${e?.title} | ${e?.startMs?.let { Dates.format(it, "d MMM yyyy HH:mm") }} | ${e?.registration}")
+            }.onFailure { println("$u -> ERROR ${it.message}") }
+        }
     }
     val engine = RadarEngine(OkHttpFetcher(), threads = 8, log = { println("[engine] $it") })
     val r = engine.run(EngineState(), DefaultSources.all, force = true)

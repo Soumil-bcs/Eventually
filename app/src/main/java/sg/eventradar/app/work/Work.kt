@@ -28,6 +28,7 @@ import sg.eventradar.app.ui.whenText
 import sg.eventradar.core.EligibilityChecker
 import sg.eventradar.core.EligibilityStatus
 import sg.eventradar.core.EngineState
+import sg.eventradar.core.Personal
 import sg.eventradar.core.Event
 import java.util.concurrent.TimeUnit
 
@@ -63,18 +64,18 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 }
 
 object Notifier {
-    const val CH_NEW = "new_events"
+    const val CH_NEW = "daily_picks"
     const val CH_REMIND = "reminders"
     const val EXTRA_EVENT = "event_id"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_NEW, "New career events", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "As soon as a relevant event first appears anywhere"
+        nm.createNotificationChannel(NotificationChannel(CH_NEW, "Daily picks", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "One summary a day of new events that match you"
         })
         nm.createNotificationChannel(NotificationChannel(CH_REMIND, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "The day before events you saved"
+            description = "Registration opening and the day before events you're going to"
         })
     }
 
@@ -87,60 +88,79 @@ object Notifier {
         return PendingIntent.getActivity(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    const val EXTRA_TAB = "tab"
+
+    private fun openTab(context: Context, tab: String, code: Int): PendingIntent {
+        val i = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_TAB, tab)
+        return PendingIntent.getActivity(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun wanted(e: Event): Boolean = Repo.wanted(e)
+
     @android.annotation.SuppressLint("MissingPermission")
-    fun afterRefresh(context: Context, newEvents: List<Event>, state: EngineState) {
+    fun afterRefresh(context: Context, newEvents: List<Event>, state: EngineState, regOpened: List<Event> = emptyList()) {
         val user = Repo.user.value
         val nm = NotificationManagerCompat.from(context)
         val canPost = user.notificationsOn && allowed(context)
         val now = System.currentTimeMillis()
 
-        val profile = Repo.profile.value
-        val relevant = newEvents.filter { it.score >= user.alertMinScore && it.id !in user.hidden }
-            .filter { profile.isEmpty || EligibilityChecker.check(it, profile).status != EligibilityStatus.NOT_ELIGIBLE }
-            .sortedByDescending { it.score }
-
         if (!user.baselineDone) {
-            // First run: everything is "new", so send one summary instead of dozens of alerts.
-            Repo.updateUser { it.copy(baselineDone = true) }
-            val count = state.events.values.count { it.score >= user.alertMinScore }
-            if (canPost && count > 0) nm.notify(1, NotificationCompat.Builder(context, CH_NEW)
-                .setSmallIcon(R.drawable.ic_stat_radar)
-                .setContentTitle("Event Radar is live")
-                .setContentText("Found $count career events. From now on you'll hear about new ones the moment they appear.")
-                .setContentIntent(open(context, null, 1)).setAutoCancel(true).build())
-        } else if (canPost) {
-            relevant.take(8).forEach { e ->
-                val text = listOfNotNull(e.startMs?.let { whenText(e) }, e.venueName, e.priceText).joinToString(" · ")
-                val why = e.gains.take(2).joinToString("  ") { it.type.emoji + " " + it.type.label }
+            // First scan: everything is "new". Start the daily summary from here.
+            Repo.updateUser { it.copy(baselineDone = true, lastDigestMs = now) }
+            return
+        }
+
+        // Optional instant alerts for top matches only.
+        if (canPost && user.instantTopAlerts) {
+            newEvents.filter { wanted(it) && Personal.match(it, Repo.profile.value).score >= sg.eventradar.core.CareerScorer.TOP }.take(3).forEach { e ->
                 nm.notify(e.id.hashCode(), NotificationCompat.Builder(context, CH_NEW)
                     .setSmallIcon(R.drawable.ic_stat_radar)
                     .setContentTitle(e.title)
-                    .setContentText(text)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$why\nFirst spotted on ${e.sources.firstOrNull()?.sourceName ?: "the web"}"))
-                    .setSubText("New · match ${e.score}")
-                    .setGroup("new")
-                    .setContentIntent(open(context, e.id, e.id.hashCode()))
-                    .setAutoCancel(true).build())
+                    .setContentText(listOfNotNull(whenText(e), e.venueName).joinToString(" · "))
+                    .setContentIntent(open(context, e.id, e.id.hashCode())).setAutoCancel(true).build())
             }
-            if (relevant.size > 1) nm.notify(2, NotificationCompat.Builder(context, CH_NEW)
-                .setSmallIcon(R.drawable.ic_stat_radar)
-                .setContentTitle("${relevant.size} new career events")
-                .setGroup("new").setGroupSummary(true)
-                .setContentIntent(open(context, null, 2)).setAutoCancel(true).build())
         }
 
-        // Day-before reminders for saved events.
+        // One summary a day: everything that popped up since the last one that the user would like.
+        val today = java.time.LocalDate.now(sg.eventradar.core.SGT)
+        val lastDay = java.time.Instant.ofEpochMilli(user.lastDigestMs).atZone(sg.eventradar.core.SGT).toLocalDate()
+        val hour = java.time.LocalTime.now(sg.eventradar.core.SGT).hour
+        if (user.digestOn && lastDay.isBefore(today) && hour >= user.digestHour) {
+            val picks = state.events.values.filter { it.firstSeenMs > user.lastDigestMs && wanted(it) }
+                .sortedByDescending { Personal.match(it, Repo.profile.value).score }
+            if (canPost && picks.isNotEmpty()) {
+                val style = NotificationCompat.InboxStyle()
+                picks.take(5).forEach { style.addLine("${it.title} · ${whenText(it)}") }
+                if (picks.size > 5) style.setSummaryText("+${picks.size - 5} more")
+                nm.notify(3, NotificationCompat.Builder(context, CH_NEW)
+                    .setSmallIcon(R.drawable.ic_stat_radar)
+                    .setContentTitle("${picks.size} new event${if (picks.size == 1) "" else "s"} you might like")
+                    .setContentText(picks.take(2).joinToString(" · ") { it.title })
+                    .setStyle(style)
+                    .setContentIntent(openTab(context, "foryou", 3)).setAutoCancel(true).build())
+            }
+            Repo.updateUser { it.copy(lastDigestMs = now) }
+        }
+
+        // Registration just opened for an event the user saved or would like (e.g. Hack&Roll).
+        if (canPost && user.registrationAlertsOn) regOpened.filter { it.id in user.kept || wanted(it) }.take(3).forEach { e ->
+            nm.notify(("o" + e.id).hashCode(), NotificationCompat.Builder(context, CH_REMIND)
+                .setSmallIcon(R.drawable.ic_stat_radar)
+                .setContentTitle("Registration is open: ${e.title}")
+                .setContentText(whenText(e) + " · register early")
+                .setContentIntent(open(context, e.id, ("o" + e.id).hashCode())).setAutoCancel(true).build())
+        }
+
+        // Day-before reminders for events marked Going.
         val soon = state.events.values.filter { e ->
-            e.id in user.kept && e.id !in user.reminded && e.startMs != null && e.startMs!! - now in 0..(26 * 3600_000L)
+            e.id in user.going && e.id !in user.reminded && e.startMs != null && e.startMs!! - now in 0..(26 * 3600_000L)
         }
         if (soon.isNotEmpty()) {
-            if (canPost) soon.forEach { e ->
+            if (canPost && user.remindersOn) soon.forEach { e ->
                 nm.notify(("r" + e.id).hashCode(), NotificationCompat.Builder(context, CH_REMIND)
                     .setSmallIcon(R.drawable.ic_stat_radar)
-                    .setContentTitle("Coming up: ${e.title}")
+                    .setContentTitle("Tomorrow: ${e.title}")
                     .setContentText(listOfNotNull(whenText(e), e.venueName).joinToString(" · "))
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(
-                        listOfNotNull(whenText(e), e.venueName).joinToString(" · ") + "\n" + e.prep.take(3).joinToString("\n") { "• $it" }))
                     .setContentIntent(open(context, e.id, ("r" + e.id).hashCode()))
                     .setAutoCancel(true).build())
             }

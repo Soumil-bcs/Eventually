@@ -5,41 +5,42 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Help
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import sg.eventradar.core.CareerScorer
 import sg.eventradar.core.Dates
 import sg.eventradar.core.EligibilityStatus
 import sg.eventradar.core.Event
@@ -54,7 +55,7 @@ import java.time.temporal.ChronoUnit
 
 fun timeRange(e: Event): String {
     val s = e.startMs ?: return "Date TBC"
-    if (e.allDay) return "Time TBC"
+    if (e.allDay) return "All day"
     val start = Dates.format(s, "h:mm a")
     val end = e.endMs?.let {
         if (it / 86_400_000L == s / 86_400_000L) Dates.format(it, "h:mm a") else Dates.format(it, "d MMM, h:mm a")
@@ -66,9 +67,9 @@ fun dayLabel(ms: Long): String {
     val d = Instant.ofEpochMilli(ms).atZone(SGT).toLocalDate()
     val today = LocalDate.now(SGT)
     return when (ChronoUnit.DAYS.between(today, d)) {
-        0L -> "TODAY · " + Dates.format(ms, "EEE d MMM").uppercase()
-        1L -> "TOMORROW · " + Dates.format(ms, "EEE d MMM").uppercase()
-        else -> Dates.format(ms, "EEEE d MMM").uppercase()
+        0L -> "Today · " + Dates.format(ms, "EEE d MMM")
+        1L -> "Tomorrow · " + Dates.format(ms, "EEE d MMM")
+        else -> Dates.format(ms, "EEEE d MMMM")
     }
 }
 
@@ -114,14 +115,38 @@ fun regText(e: Event): String? = when (e.registration) {
     RegStatus.UNKNOWN -> null
 }
 
+@Composable
 fun regColor(r: RegStatus): Color = when (r) {
-    RegStatus.OPEN -> Color(0xFF16A34A)
-    RegStatus.APPROVAL_REQUIRED, RegStatus.NEAR_CAPACITY, RegStatus.WAITLIST, RegStatus.NOT_YET_OPEN -> Color(0xFFF59E0B)
-    RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED -> Color(0xFFDC2626)
-    RegStatus.UNKNOWN -> Color(0xFF9CA3AF)
+    RegStatus.OPEN -> goodColor()
+    RegStatus.APPROVAL_REQUIRED, RegStatus.NEAR_CAPACITY, RegStatus.WAITLIST, RegStatus.NOT_YET_OPEN -> warnColor()
+    RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED -> badColor()
+    RegStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 fun mainGain(e: Event): GainType? = e.gains.minByOrNull { it.type.ordinal }?.type
+
+fun GainType.icon(): ImageVector = when (this) {
+    GainType.HIRING -> Icons.Filled.Work
+    GainType.MENTORSHIP -> Icons.Filled.School
+    GainType.COMPETITION -> Icons.Filled.EmojiEvents
+    GainType.SKILLS -> Icons.Filled.Build
+    GainType.INDUSTRY -> Icons.Filled.Business
+    GainType.NETWORKING -> Icons.Filled.Groups
+    GainType.CREDITS -> Icons.Filled.CardGiftcard
+}
+
+/** Short names for the filter chips. */
+fun GainType.short(): String = when (this) {
+    GainType.HIRING -> "Hiring"
+    GainType.MENTORSHIP -> "Mentors"
+    GainType.COMPETITION -> "Hackathons"
+    GainType.SKILLS -> "Workshops"
+    GainType.INDUSTRY -> "Industry talks"
+    GainType.NETWORKING -> "Networking"
+    GainType.CREDITS -> "Free credits"
+}
+
+fun host(url: String) = runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrDefault("site")
 
 // ------------------------------------------------------------------ intents
 
@@ -129,9 +154,7 @@ fun openUrl(context: Context, url: String) {
     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) {}
 }
 
-fun openMaps(context: Context, query: String) {
-    openUrl(context, "geo:0,0?q=" + Uri.encode(query))
-}
+fun openMaps(context: Context, query: String) = openUrl(context, "geo:0,0?q=" + Uri.encode(query))
 
 fun addToCalendar(context: Context, e: Event) {
     val start = e.startMs ?: return
@@ -150,131 +173,501 @@ fun share(context: Context, e: Event) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share event"))
 }
 
-// ------------------------------------------------------------------ small pieces
+// ------------------------------------------------------------------ Morphe-style building blocks
+
+val CardShape = RoundedCornerShape(22.dp)
+private val Pill = RoundedCornerShape(50)
+
+/** Rounded, outlined card. */
+@Composable
+fun MCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    padding: Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(c.surfaceContainer)
+            .border(1.dp, c.outline, CardShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(padding),
+        content = content,
+    )
+}
+
+/** A card holding settings rows, separated by thin lines. */
+@Composable
+fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    MCard(modifier.padding(horizontal = 16.dp), padding = 0.dp, content = content)
+
+@Composable
+fun RowDivider() = HorizontalDivider(Modifier.padding(start = 70.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+/** Section header with a blue icon, as in Morphe. */
+@Composable
+fun SectionHeader(icon: ImageVector, title: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+        trailing?.invoke()
+    }
+}
+
+@Composable
+fun CircleButton(icon: ImageVector, desc: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Box(
+        modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainer).border(1.dp, c.outline, CircleShape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, tint = tint, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+fun CircleProgress(modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Box(modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainer).border(1.dp, c.outline, CircleShape), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Accent)
+    }
+}
+
+/** Big title on the left, round buttons on the right. */
+@Composable
+fun TopBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
+            Spacer(Modifier.width(14.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = if (onBack == null) MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+    }
+}
+
+data class NavItem(val key: String, val label: String, val icon: ImageVector, val badge: Int = 0)
+
+/** Floating pill navigation; the selected item is a blue-outlined tinted pill with its label. */
+@Composable
+fun PillNav(items: List<NavItem>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .shadow(14.dp, Pill)
+            .clip(Pill)
+            .background(c.surfaceContainerHigh)
+            .border(1.dp, c.outline, Pill)
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { item ->
+            val sel = item.key == selected
+            val w by animateFloatAsState(if (sel) 1.9f else 1f, label = "w")
+            Row(
+                Modifier
+                    .weight(w)
+                    .height(50.dp)
+                    .clip(Pill)
+                    .then(if (sel) Modifier.background(Accent.copy(alpha = 0.16f)).border(1.5.dp, Accent, Pill) else Modifier)
+                    .clickable { onSelect(item.key) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BadgedBox(badge = {
+                    if (item.badge > 0) Badge(containerColor = Accent, contentColor = c.onPrimary) { Text("${item.badge.coerceAtMost(99)}") }
+                }) {
+                    Icon(item.icon, item.label, tint = if (sel) Accent else c.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+                if (sel) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(item.label, color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Switch with a check / cross on the thumb. */
+@Composable
+fun MSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val c = MaterialTheme.colorScheme
+    Switch(
+        checked = checked, onCheckedChange = onChange, enabled = enabled,
+        thumbContent = { Icon(if (checked) Icons.Filled.Check else Icons.Filled.Close, null, Modifier.size(SwitchDefaults.IconSize)) },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = c.onPrimary, checkedTrackColor = Accent, checkedIconColor = Accent, checkedBorderColor = Accent,
+            uncheckedThumbColor = c.onSurfaceVariant, uncheckedTrackColor = c.surfaceContainerHighest,
+            uncheckedBorderColor = c.outline, uncheckedIconColor = c.surfaceContainerHighest,
+        ),
+    )
+}
+
+@Composable
+fun IconBubble(icon: ImageVector, tint: Color = Accent, size: Dp = 40.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+@Composable
+fun SettingRow(
+    icon: ImageVector?,
+    title: String,
+    subtitle: String? = null,
+    tint: Color = Accent,
+    onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { IconBubble(icon, tint); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (trailing != null) { Spacer(Modifier.width(8.dp)); trailing() }
+        else if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun ToggleRow(icon: ImageVector?, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingRow(icon, title, subtitle, onClick = { onChange(!checked) }, trailing = { MSwitch(checked, onChange) })
+
+/** Selectable pill. */
+@Composable
+fun Chip(label: String, selected: Boolean, color: Color = Accent, icon: ImageVector? = null, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .clip(Pill)
+            .background(if (selected) color.copy(alpha = 0.16f) else c.surfaceContainer)
+            .border(1.dp, if (selected) color else c.outline, Pill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ic = if (selected) Icons.Filled.Check else icon
+        if (ic != null) {
+            Icon(ic, null, tint = if (selected) color else c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, color = if (selected) color else c.onSurface, fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, color: Color = Accent, onClick: () -> Unit) {
+    Button(
+        onClick = onClick, enabled = enabled, shape = Pill,
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.onPrimary),
+        contentPadding = PaddingValues(horizontal = 22.dp),
+        modifier = modifier.height(52.dp),
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color = Accent, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled, shape = Pill,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        contentPadding = PaddingValues(horizontal = 18.dp),
+        modifier = modifier.height(48.dp),
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** Text field that keeps its own text while typing, so saving on every key never moves the cursor. */
+@Composable
+fun Field(
+    label: String,
+    value: String?,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    type: KeyboardType = KeyboardType.Text,
+    onChange: (String?) -> Unit,
+) {
+    var text by remember(label) { mutableStateOf(value ?: "") }
+    LaunchedEffect(value) { if (value != null && value != text.trim()) text = value }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it; onChange(it.trim().ifBlank { null }) },
+        singleLine = true,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = type),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Accent, focusedLabelColor = Accent, cursorColor = Accent,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        ),
+        modifier = modifier.fillMaxWidth().padding(top = 6.dp),
+    )
+}
+
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+/** Card whose body opens and closes, to keep pages short. */
+@Composable
+fun Collapsible(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    initiallyOpen: Boolean = false,
+    tint: Color = Accent,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chev")
+    MCard(modifier.padding(horizontal = 16.dp, vertical = 5.dp), padding = 0.dp) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(icon, tint, 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
+                if (!open && !subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Filled.ExpandMore, if (open) "Close" else "Open", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(turn))
+        }
+        AnimatedVisibility(open) {
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
+        }
+    }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IconBubble(icon, size = 60.dp)
+        Spacer(Modifier.height(14.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(4.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+// ------------------------------------------------------------------ event pieces
 
 @Composable
 fun GainBadge(type: GainType, modifier: Modifier = Modifier) {
     val c = type.color()
-    Text(
-        text = "${type.emoji} ${type.label}",
-        color = c,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(c.copy(alpha = 0.12f))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-    )
-}
-
-@Composable
-fun ScoreBadge(score: Int, size: Int = 40) {
-    val c = scoreColor(score)
-    Box(
-        Modifier.size(size.dp).clip(CircleShape).background(c.copy(alpha = 0.14f)).border(2.dp, c, CircleShape),
-        contentAlignment = Alignment.Center,
+    Row(
+        modifier.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = 0.13f)).padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("$score", color = c, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.36).sp)
+        Icon(type.icon(), null, tint = c, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(type.short(), color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
-fun NewDot() {
-    Text(
-        "NEW", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Orange).padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+fun Tag(text: String, color: Color, icon: ImageVector? = null) {
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, color.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(12.dp)); Spacer(Modifier.width(3.dp)) }
+        Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }
 
-/** List card: coloured strip on the left (main gain), time first, then title, place and badges. */
+/** Ring around the match number: the fuller and greener, the better the event fits you. */
+@Composable
+fun MatchRing(score: Int, size: Dp = 46.dp) {
+    val col = scoreColor(score)
+    val track = MaterialTheme.colorScheme.outline
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = this.size.minDimension * 0.09f
+            val inset = w / 2
+            val arc = Size(this.size.width - w, this.size.height - w)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
+            drawArc(col, -90f, 360f * score.coerceIn(0, 100) / 100f, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Text("$score", color = col, fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.34f).sp)
+    }
+}
+
+@Composable
+fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
+    Column(
+        modifier.width(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent.copy(alpha = 0.12f)).padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (ms == null) {
+            Text("TBC", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+        } else {
+            Text(Dates.format(ms, "MMM").uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text(Dates.format(ms, "d"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            Text(Dates.format(ms, "EEE").uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+fun EligibilityStatus.color(): Color = when (this) {
+    EligibilityStatus.ELIGIBLE -> goodColor()
+    EligibilityStatus.CHECK -> warnColor()
+    EligibilityStatus.NOT_ELIGIBLE -> badColor()
+}
+
+fun EligibilityStatus.label(): String = when (this) {
+    EligibilityStatus.ELIGIBLE -> "You can go"
+    EligibilityStatus.CHECK -> "Check who can go"
+    EligibilityStatus.NOT_ELIGIBLE -> "Not open to you"
+}
+
+fun EligibilityStatus.icon(): ImageVector = when (this) {
+    EligibilityStatus.ELIGIBLE -> Icons.Filled.CheckCircle
+    EligibilityStatus.CHECK -> Icons.AutoMirrored.Filled.Help
+    EligibilityStatus.NOT_ELIGIBLE -> Icons.Filled.Block
+}
+
+/** List card: date tile, title, one line of facts, up to two badges, match ring and heart. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EventCard(
     e: Event,
+    match: Int,
     isNew: Boolean,
     saved: Boolean,
+    eligibility: EligibilityStatus?,
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
-    showDate: Boolean = false,
-    eligibility: EligibilityStatus? = null,
 ) {
-    val strip = mainGain(e)?.color() ?: MaterialTheme.colorScheme.outline
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .height(IntrinsicSize.Min),
-    ) {
-        Box(Modifier.width(5.dp).fillMaxHeight().background(strip))
-        Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    (if (showDate) whenText(e) else timeRange(e)).uppercase(),
-                    style = MaterialTheme.typography.labelSmall, color = strip,
-                )
-                if (isNew) { Spacer(Modifier.width(6.dp)); NewDot() }
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(e.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val line = listOfNotNull(
-                e.venueName?.let { "📍 $it" },
-                e.priceText,
-                e.registration.takeIf { it != RegStatus.OPEN && it != RegStatus.UNKNOWN }?.let { regText(e) },
-            ).joinToString("  ·  ")
-            if (line.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (e.gains.isNotEmpty() || eligibility != null) {
-                Spacer(Modifier.height(6.dp))
+    val c = MaterialTheme.colorScheme
+    MCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), onClick = onClick, padding = 12.dp) {
+        Row(verticalAlignment = Alignment.Top) {
+            DateTile(e.startMs)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.title, style = MaterialTheme.typography.titleMedium, color = c.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(
+                    if (e.startMs != null) timeRange(e) else null,
+                    e.venueName ?: if (e.isOnline) "Online" else null,
+                    if (e.isFree == true) "Free" else e.priceText,
+                ).joinToString(" · ")
+                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(7.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = 1) {
-                    if (eligibility != null && eligibility != EligibilityStatus.ELIGIBLE) EligibilityTag(eligibility)
-                    e.gains.take(3).forEach { GainBadge(it.type) }
+                    if (isNew) Tag("NEW", Accent)
+                    if (eligibility == EligibilityStatus.NOT_ELIGIBLE || eligibility == EligibilityStatus.CHECK) Tag(eligibility.label(), eligibility.color(), eligibility.icon())
+                    when (e.registration) {
+                        RegStatus.NOT_YET_OPEN, RegStatus.WAITLIST, RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED, RegStatus.NEAR_CAPACITY ->
+                            Tag(regText(e)!!.substringBefore(" ·"), regColor(e.registration))
+                        else -> {}
+                    }
+                    e.gains.sortedBy { it.type.ordinal }.take(2).forEach { GainBadge(it.type) }
                 }
             }
-        }
-        Column(Modifier.padding(top = 8.dp, end = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ScoreBadge(e.score)
-            IconButton(onClick = onToggleSave) {
-                Icon(
-                    if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = if (saved) "Remove from saved" else "Save",
-                    tint = if (saved) Orange else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Spacer(Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MatchRing(match)
+                IconButton(onClick = onToggleSave, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        if (saved) "Remove from saved" else "Save",
+                        tint = if (saved) Accent else c.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
 }
 
+/** Small explanation of the numbers and badges, used in the intro and behind the "?" button. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
-    )
-}
-
-fun EligibilityStatus.color(): Color = when (this) {
-    EligibilityStatus.ELIGIBLE -> Color(0xFF16A34A)
-    EligibilityStatus.CHECK -> Color(0xFFF59E0B)
-    EligibilityStatus.NOT_ELIGIBLE -> Color(0xFFDC2626)
-}
-
-fun EligibilityStatus.label(): String = when (this) {
-    EligibilityStatus.ELIGIBLE -> "✅ You can go"
-    EligibilityStatus.CHECK -> "⚠️ Check eligibility"
-    EligibilityStatus.NOT_ELIGIBLE -> "⛔ Not open to you"
+fun Legend() {
+    val c = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MatchRing(82)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("The number in the ring", fontWeight = FontWeight.Bold, color = c.onSurface)
+                Hint("How well the event fits you, out of 100. It goes up for hiring, mentors, hackathons and workshops, and for the kinds of events and times you picked. It goes down for events in your busy times or exam weeks.")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LegendDot(scoreColor(CareerScorer.TOP), "${CareerScorer.TOP}+", "Great")
+            LegendDot(scoreColor(CareerScorer.GOOD), "${CareerScorer.GOOD}–${CareerScorer.TOP - 1}", "Good")
+            LegendDot(scoreColor(0), "under ${CareerScorer.GOOD}", "Weak")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DateTile(System.currentTimeMillis())
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("The date tile", fontWeight = FontWeight.Bold, color = c.onSurface)
+                Hint("Month, day and weekday the event starts. TBC means the organiser hasn't set a date yet.")
+            }
+        }
+        Column {
+            Text("What you'd gain", fontWeight = FontWeight.Bold, color = c.onSurface)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GainType.entries.forEach { GainBadge(it) }
+            }
+        }
+        Column {
+            Text("Other tags", fontWeight = FontWeight.Bold, color = c.onSurface)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Tag("NEW", Accent)
+                Tag(EligibilityStatus.NOT_ELIGIBLE.label(), EligibilityStatus.NOT_ELIGIBLE.color(), EligibilityStatus.NOT_ELIGIBLE.icon())
+                Tag(EligibilityStatus.CHECK.label(), EligibilityStatus.CHECK.color(), EligibilityStatus.CHECK.icon())
+                Tag("Registration not open yet", warnColor())
+            }
+            Spacer(Modifier.height(6.dp))
+            Hint("NEW: found in the last 3 days and not opened yet. “Not open to you” and “Check who can go” come from the event's own wording compared with your details. The heart saves an event to your Saved list.")
+        }
+    }
 }
 
 @Composable
-fun EligibilityTag(status: EligibilityStatus) {
-    val c = status.color()
-    Text(
-        status.label(), color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, c, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-    )
+private fun LegendDot(color: Color, range: String, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text("$label $range", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
 }
