@@ -11,7 +11,7 @@ object DefaultSources {
     val all: List<SourceConfig> = listOf(
         SourceConfig(
             id = "luma-sg", name = "Luma: Singapore", kind = SourceKind.LUMA_CITY, url = "singapore",
-            queries = listOf("career", "hiring", "internship", "AI", "hackathon", "workshop", "startup", "founders", "developer", "data", "tech talk", "networking", "product", "cybersecurity", "fintech", "students"),
+            queries = listOf("career", "hiring", "internship", "AI", "hackathon", "workshop", "startup", "founders", "developer", "data", "tech talk", "networking", "product", "cybersecurity", "fintech", "students", "consulting", "marketing", "finance", "policy", "design", "sustainability", "healthcare", "law"),
             everyMinutes = 15, note = "Every public Luma event in Singapore, plus targeted searches.",
         ),
         SourceConfig("luma-lorong-ai", "Luma: Lorong AI", SourceKind.LUMA_CALENDAR, "lorong-ai", everyMinutes = 30, note = "AI community hub at one-north."),
@@ -23,7 +23,7 @@ object DefaultSources {
         ),
         SourceConfig(
             "meetup", "Meetup: Singapore", SourceKind.MEETUP_SEARCH, MU + "career",
-            queries = listOf("tech", "developer", "AI", "data", "startup", "networking", "cloud", "python", "product management", "cybersecurity").map { MU + it.replace(" ", "+") },
+            queries = listOf("tech", "developer", "AI", "data", "startup", "networking", "cloud", "python", "product management", "cybersecurity", "marketing", "finance", "design", "sustainability", "entrepreneurship").map { MU + it.replace(" ", "+") },
             everyMinutes = 60,
         ),
         SourceConfig(

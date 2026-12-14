@@ -70,7 +70,7 @@ class FeedCtx(
     /** Shown in Discover: not hidden, a real career match (unless weak ones are on), open to you (unless you chose to see all). */
     fun inFeed(e: Event, now: Long): Boolean =
         e.id !in user.hidden && !isOver(e, now) &&
-            (user.showLowMatches || match(e) >= CareerScorer.MIN_SHOWN) &&
+            (user.showLowMatches || match(e) >= CareerScorer.GOOD) &&
             (user.showIneligible || status(e) != EligibilityStatus.NOT_ELIGIBLE)
 }
 

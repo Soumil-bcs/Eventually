@@ -24,6 +24,50 @@ object Personal {
 
     data class Match(val score: Int, val reasons: List<String>)
 
+    private const val AI = "Artificial intelligence and machine learning"
+    private const val SWE = "Software engineering"
+    private const val DATA = "Data science and analytics"
+    private const val CLOUD = "Cloud computing"
+    private const val SEC = "Cybersecurity"
+    private const val STARTUP = "Startups and product management"
+    private const val FIN = "Finance, fintech and quantitative trading"
+    private const val DESIGN = "Design and user experience"
+    private const val BIZ = "Business and consulting"
+    private const val MKT = "Marketing and communications"
+    private const val ACC = "Accounting and audit"
+    private const val LAW = "Law and legal careers"
+    private const val POLICY = "Public policy and government"
+    private const val HEALTH = "Healthcare and life sciences"
+    private const val ENG = "Engineering and hardware"
+    private const val GREEN = "Sustainability and energy"
+    private const val MEDIA = "Media, arts and humanities"
+    private const val EDU = "Education and social impact"
+
+    /** Which topics suit each kind of degree. Covers most degrees taught at Singapore universities. */
+    private val degreeTopics: List<Pair<Regex, Set<String>>> = listOf(
+        "comput|software|information (systems|technology|engineering)|artificial|\\bai\\b|cyber|data science" to setOf(AI, SWE, DATA, CLOUD, SEC, STARTUP, DESIGN),
+        "business|management|commerce|entrepreneur|marketing|real estate|hospitality|tourism" to setOf(BIZ, MKT, STARTUP, FIN, DATA),
+        "accountan|accounting" to setOf(ACC, FIN, BIZ, DATA),
+        "economics|finance|banking|actuarial|quantitative" to setOf(FIN, BIZ, DATA, POLICY),
+        "\\blaw\\b|legal" to setOf(LAW, POLICY, BIZ),
+        "electrical|electronic|mechanical|civil|chemical|aerospace|materials|engineering|robotic" to setOf(ENG, GREEN, DATA, AI, SWE),
+        "biolog|bioscience|biomedical|medicine|nursing|pharmac|chemistry|food science|life science" to setOf(HEALTH, DATA, GREEN),
+        "physics|mathemat|statistic" to setOf(DATA, AI, FIN, ENG, SWE),
+        "design|architecture|interactive media|digital media|art" to setOf(DESIGN, MEDIA, MKT, STARTUP),
+        "communication|journalism|media|english|literature|linguistic|history|philosophy|humanities|chinese|malay|tamil|language" to setOf(MEDIA, MKT, POLICY, EDU),
+        "psycholog|sociolog|social work|social science|anthropolog" to setOf(EDU, HEALTH, POLICY, MEDIA, DESIGN),
+        "political|public policy|international relations|global affairs|geograph" to setOf(POLICY, GREEN, EDU, LAW),
+        "education|teaching" to setOf(EDU, MEDIA),
+        "environment|sustainab" to setOf(GREEN, POLICY, ENG),
+    ).map { (re, t) -> Regex(re, RegexOption.IGNORE_CASE) to t }
+
+    /** Topics that fit the user: their own picks plus what suits their degrees. */
+    fun fieldTopics(p: Profile): Set<String> {
+        val courses = p.allCourses
+        val fromDegree = if (courses.isBlank()) emptySet() else degreeTopics.filter { it.first.containsMatchIn(courses) }.flatMap { it.second }.toSet()
+        return fromDegree + p.topics
+    }
+
     fun match(e: Event, p: Profile): Match {
         var s = e.score
         val why = mutableListOf<String>()
@@ -31,9 +75,15 @@ object Personal {
             val hit = e.gains.map { it.type }.filter { it in p.interests }
             if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" } else { s -= 20; why += "Not a kind of event you picked" }
         }
-        if (p.topics.isNotEmpty() && e.topics.isNotEmpty()) {
-            val hit = e.topics.filter { it in p.topics }
-            if (hit.isNotEmpty()) { s += 8; why += "Topic: ${hit.first()}" } else s -= 8
+        val field = fieldTopics(p)
+        if (field.isNotEmpty()) {
+            val hit = e.topics.filter { it in field }
+            val hiring = e.gains.any { it.type == GainType.HIRING }
+            when {
+                hit.isNotEmpty() -> { s += 10; why += "Fits your field: ${hit.first().lowercase()}" }
+                e.topics.isEmpty() && !hiring -> { s -= 25; why += "Not linked to your field" }
+                e.topics.isNotEmpty() -> { s -= 15; why += "Mostly for other fields" }
+            }
         }
         if (p.freeTimes.isNotEmpty()) {
             val slot = slotOf(e)

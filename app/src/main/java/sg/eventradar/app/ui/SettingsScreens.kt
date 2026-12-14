@@ -245,7 +245,7 @@ private fun LookingPage(user: UserState, profile: Profile) {
     Group {
         ToggleRow(Icons.Filled.Block, "Show events I may not be able to attend", "e.g. other universities only, final-year only", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
         RowDivider()
-        ToggleRow(Icons.Filled.TrendingDown, "Show weak matches", "Events under ${CareerScorer.MIN_SHOWN}, mostly social", user.showLowMatches) { on -> Repo.updateUser { it.copy(showLowMatches = on) } }
+        ToggleRow(Icons.Filled.TrendingDown, "Show weak matches", "Matches under ${CareerScorer.GOOD}", user.showLowMatches) { on -> Repo.updateUser { it.copy(showLowMatches = on) } }
     }
 }
 
