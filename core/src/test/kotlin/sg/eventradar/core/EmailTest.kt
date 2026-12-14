@@ -60,3 +60,47 @@ class EmailTest {
         assertTrue(known.sources.any { it.sourceName.startsWith("Email") })
     }
 }
+
+class WatchAndTelegramTest {
+    @Test fun `date ranges`() {
+        assertEquals("2027-01-16 00:00", sgt(Dates.findInText("Join Hack&Roll 2027 on 16th-17th Jan 2027!", NOW)!!.ms))
+        assertEquals("2027-02-27 00:00", sgt(Dates.findInText("Deep Learning Week: 27 Feb – 7 Mar 2027 at NTU", NOW)!!.ms))
+        assertEquals("2027-01-17 23:59", sgt(Dates.findRangeEnd("Sat 16 – Sun 17 Jan 2027", NOW)))
+    }
+
+    @Test fun `official event site without structured data`() {
+        val html = """<html><head><title>Hack&Roll 2027</title><meta property="og:title" content="Hack&Roll 2027">
+            <meta name="description" content="Join Hack&Roll 2027, Singapore's largest student-run hackathon on 16th-17th Jan 2027!"></head>
+            <body><main><h1>Hack&Roll 2027</h1><p>NUS CAPT + RC4</p><p>Applications will open soon.</p></main></body></html>"""
+        val e = sg.eventradar.core.parse.HtmlListingParser.detail(html, "https://hacknroll.org/", NOW)!!
+        assertEquals("Hack&Roll 2027", e.title)
+        assertEquals("2027-01-16 00:00", sgt(e.startMs))
+        assertEquals("2027-01-17 23:59", sgt(e.endMs))
+        assertEquals(RegStatus.NOT_YET_OPEN, e.registration)
+        assertTrue(CareerScorer.score(e).gains.any { it.type == GainType.COMPETITION })
+    }
+
+    @Test fun `telegram posts`() {
+        val html = """<div class="tgme_widget_message" data-post="hackathonsinsg/256">
+            <div class="tgme_widget_message_text">🚀 iNTUition V13.0 hackathon at NTU<br>📅 5–8 February 2027<br>💰 Prize pool $4,000<br>Register: <a href="https://forms.gle/abc">forms.gle/abc</a></div>
+            <a class="tgme_widget_message_date"><time datetime="2026-12-10T08:15:00+00:00"></time></a></div>
+            <div class="tgme_widget_message" data-post="hackathonsinsg/257">
+            <div class="tgme_widget_message_text">Builder night <a href="https://luma.com/abcd1234">luma.com/abcd1234</a></div>
+            <a><time datetime="2026-12-11T08:15:00+00:00"></time></a></div>"""
+        val posts = sg.eventradar.core.parse.TelegramParser.parse(html, "Hackathons in SG")
+        assertEquals(2, posts.size)
+        val engine = RadarEngine({ url ->
+            if (url.contains("t.me/s/")) html
+            else if (url.contains("luma.com/abcd1234")) """<script type="application/ld+json">{"@type":"Event","name":"AI Builder Night","startDate":"2027-01-08T19:00:00+08:00","url":"https://luma.com/abcd1234"}</script>"""
+            else throw java.io.IOException("HTTP 404")
+        }, threads = 1)
+        val src = DefaultSources.all.first { it.id == "tg-hackathonsinsg" }
+        val r = engine.run(EngineState(), listOf(src), NOW)
+        val titles = r.newEvents.map { it.title }.toSet()
+        assertTrue("AI Builder Night" in titles, titles.toString())
+        val intu = r.newEvents.first { it.title.startsWith("🚀 iNTUition") || it.title.contains("iNTUition") }
+        assertEquals("2027-02-05 00:00", sgt(intu.startMs))
+        assertEquals("https://t.me/hackathonsinsg/256", intu.url)
+        assertEquals("https://forms.gle/abc", intu.registerUrl)
+    }
+}
