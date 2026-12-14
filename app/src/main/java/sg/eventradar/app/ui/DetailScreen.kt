@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import sg.eventradar.app.data.UserState
 import sg.eventradar.core.Dates
+import sg.eventradar.core.EligibilityResult
 import sg.eventradar.core.Event
 import sg.eventradar.core.Venues
 
@@ -81,6 +82,9 @@ fun DetailScreen(
     onHide: () -> Unit,
     onTogglePrep: (Int) -> Unit,
     onNote: (String) -> Unit,
+    eligibility: EligibilityResult? = null,
+    hasProfile: Boolean = false,
+    onEditProfile: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val accent = mainGain(e)?.color() ?: Orange
@@ -154,6 +158,25 @@ fun DetailScreen(
         }
         if (e.guestCount != null || e.hosts.isNotEmpty()) {
             InfoRow(Icons.Filled.Groups, e.guestCount?.let { "$it people going" } ?: "Hosts", e.hosts.takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "Hosted by $it" })
+        }
+
+        if (eligibility != null) {
+            SectionTitle("Can you go?")
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Text(eligibility.status.label(), fontWeight = FontWeight.ExtraBold, color = eligibility.status.color())
+                Text(eligibility.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                eligibility.restrictions.forEach { r ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        (when (r.ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + r.label, fontWeight = FontWeight.SemiBold,
+                        color = when (r.ok) { true -> Color(0xFF16A34A); false -> Color(0xFFDC2626); null -> Color(0xFFF59E0B) },
+                    )
+                    Text("“${r.quote}”", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!hasProfile) TextButton(onClick = onEditProfile) { Text("Add your details to check this automatically", color = Orange, fontWeight = FontWeight.Bold) }
+                Text("Based on the event's wording, so double-check on the event page.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
         }
 
         if (e.gains.isNotEmpty()) {

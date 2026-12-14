@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sg.eventradar.core.Dates
+import sg.eventradar.core.EligibilityStatus
 import sg.eventradar.core.Event
 import sg.eventradar.core.GainType
 import sg.eventradar.core.RegStatus
@@ -195,6 +196,7 @@ fun EventCard(
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
     showDate: Boolean = false,
+    eligibility: EligibilityStatus? = null,
 ) {
     val strip = mainGain(e)?.color() ?: MaterialTheme.colorScheme.outline
     Row(
@@ -226,9 +228,10 @@ fun EventCard(
                 Spacer(Modifier.height(2.dp))
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (e.gains.isNotEmpty()) {
+            if (e.gains.isNotEmpty() || eligibility != null) {
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = 1) {
+                    if (eligibility != null && eligibility != EligibilityStatus.ELIGIBLE) EligibilityTag(eligibility)
                     e.gains.take(3).forEach { GainBadge(it.type) }
                 }
             }
@@ -251,5 +254,26 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+    )
+}
+
+fun EligibilityStatus.color(): Color = when (this) {
+    EligibilityStatus.ELIGIBLE -> Color(0xFF16A34A)
+    EligibilityStatus.CHECK -> Color(0xFFF59E0B)
+    EligibilityStatus.NOT_ELIGIBLE -> Color(0xFFDC2626)
+}
+
+fun EligibilityStatus.label(): String = when (this) {
+    EligibilityStatus.ELIGIBLE -> "✅ You can go"
+    EligibilityStatus.CHECK -> "⚠️ Check eligibility"
+    EligibilityStatus.NOT_ELIGIBLE -> "⛔ Not open to you"
+}
+
+@Composable
+fun EligibilityTag(status: EligibilityStatus) {
+    val c = status.color()
+    Text(
+        status.label(), color = c, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, c, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
