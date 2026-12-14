@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 enum class Citizenship(val label: String) { SINGAPOREAN("Singapore citizen"), PR("Singapore PR"), FOREIGNER("International student") }
 
 @Serializable
+enum class TimeSlot(val label: String) { WEEKDAY_DAY("Weekday daytime"), WEEKDAY_EVENING("Weekday evenings"), WEEKEND("Weekends") }
+
+@Serializable
 enum class Gender(val label: String) { MALE("Male"), FEMALE("Female"), OTHER("Other / prefer not to say") }
 
 /** The user's details, used only on the phone to check who an event is open to. Every field is optional. */
@@ -16,6 +19,8 @@ data class Profile(
     /** Usual length of the degree in years, used for "final year" / "penultimate year". */
     val courseYears: Int = 4,
     val course: String? = null,
+    /** Double degree, second major or minor, e.g. "Second major: Business". */
+    val extraProgrammes: List<String> = emptyList(),
     val citizenship: Citizenship? = null,
     val birthYear: Int? = null,
     val gradYear: Int? = null,
@@ -32,7 +37,12 @@ data class Profile(
     val matricNumber: String? = null,
     val dietary: String? = null,
     val tshirtSize: String? = null,
+    // What the user wants (from the intro questionnaire); empty = everything.
+    val interests: Set<GainType> = emptySet(),
+    val topics: Set<String> = emptySet(),
+    val freeTimes: Set<TimeSlot> = emptySet(),
 ) {
+    val allCourses: String get() = (listOfNotNull(course) + extraProgrammes).joinToString(" | ")
     /** Label -> value for the registration details that are filled in. */
     fun registrationFields(): List<Pair<String, String>> = listOfNotNull(
         fullName?.let { "Name" to it },
@@ -204,7 +214,7 @@ object EligibilityChecker {
         sentences.firstNotNullOfOrNull { s -> fieldOnly.find(s)?.let { s to it } }?.let { (s, m) ->
             val f = listOf(m.groupValues[1], m.groupValues[2], m.groupValues[3]).first { it.isNotEmpty() }.lowercase()
             val key = when { f.startsWith("comput") -> "computing"; f == "medical" -> "medicine"; else -> f }
-            val course = p.course?.lowercase()
+            val course = p.allCourses.lowercase().ifBlank { null }
             val ok = course?.let { c -> fields[key]?.any { c.contains(it) } }
             out += Restriction("${f.replaceFirstChar { it.uppercase() }} students", quote(s), if (ok == true) true else null)
         }
