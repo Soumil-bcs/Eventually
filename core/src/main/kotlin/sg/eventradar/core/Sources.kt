@@ -40,6 +40,18 @@ object DefaultSources {
         SourceConfig("devevents-meetups", "dev.events: Singapore meetups", SourceKind.HTML_LISTING, "https://dev.events/meetups/AS/SG/Singapore/tech", linkPattern = """dev\.events/meetups/[^?#]+-[a-z0-9]{6,}$""", everyMinutes = 180),
         SourceConfig("devevents-conf", "dev.events: Singapore conferences", SourceKind.HTML_LISTING, "https://dev.events/AS/SG/tech", linkPattern = """dev\.events/conferences/[^?#]+""", everyMinutes = 360),
         SourceConfig("gdg-sg", "Google Developer Groups Singapore", SourceKind.HTML_LISTING, "https://gdg.community.dev/gdg-singapore/", linkPattern = """gdg\.community\.dev/events/details/[^?#]+""", everyMinutes = 360),
+        SourceConfig(
+            "watchlist", "Official sites of student hackathons & competitions", SourceKind.WATCH_PAGES, everyMinutes = 360,
+            queries = listOf(
+                "https://hacknroll.org/",
+                "https://hackomania2027.geekshacking.com/",
+                "https://dlweek.com/",
+                "https://yai.sg/",
+            ),
+            note = "Big recurring events that only announce on their own site, e.g. Hack&Roll.",
+        ),
+        SourceConfig("tg-hackathonsinsg", "Telegram: Hackathons in SG", SourceKind.TELEGRAM, "https://t.me/s/hackathonsinsg", everyMinutes = 120),
+        SourceConfig("tg-nushackers", "Telegram: NUS Hackers", SourceKind.TELEGRAM, "https://t.me/s/nushackers", everyMinutes = 120),
         SourceConfig("peatix", "Peatix: Singapore", SourceKind.HTML_LISTING, "https://peatix.com/search?country=SG&q=career", linkPattern = """peatix\.com/event/\d+""", everyMinutes = 180),
     )
 }

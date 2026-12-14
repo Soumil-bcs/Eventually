@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /** Registration state, as far as the source tells us. */
 @Serializable
-enum class RegStatus { OPEN, APPROVAL_REQUIRED, NEAR_CAPACITY, WAITLIST, SOLD_OUT, CLOSED, CANCELLED, UNKNOWN }
+enum class RegStatus { OPEN, NOT_YET_OPEN, APPROVAL_REQUIRED, NEAR_CAPACITY, WAITLIST, SOLD_OUT, CLOSED, CANCELLED, UNKNOWN }
 
 /** The kinds of career value an event can give. */
 @Serializable
@@ -84,6 +84,10 @@ enum class SourceKind {
     EVENTBRITE_SEARCH,
     /** Any page; events are read from schema.org JSON-LD on the page and on linked detail pages. */
     HTML_LISTING,
+    /** Official pages of recurring events (e.g. hacknroll.org): each URL in queries is read as one event. */
+    WATCH_PAGES,
+    /** A public Telegram channel (t.me/s/<name>): each post is read like an email. */
+    TELEGRAM,
 }
 
 @Serializable

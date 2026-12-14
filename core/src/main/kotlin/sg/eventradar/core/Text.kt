@@ -56,6 +56,10 @@ object Dates {
     private const val MONTH = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
     private val dayMonthYear = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+$MONTH,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
     private val monthDayYear = Regex("""\b$MONTH\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
+    // "16th-17th Jan 2027", "Sat 16 – Sun 17 January 2027"
+    private val sameMonthRange = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|—|to|&)\s*(?:[A-Za-z]{3,9},?\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+$MONTH,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
+    // "27 Feb – 7 Mar 2027"
+    private val crossMonthRange = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+$MONTH\s*(?:-|–|—|to)\s*(?:[A-Za-z]{3,9},?\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+$MONTH,?\s+(\d{4})\b""", RegexOption.IGNORE_CASE)
     private val time = Regex("""\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b|\b([01]?\d|2[0-3]):([0-5]\d)\s*(?:hrs?|h)?\b""", RegexOption.IGNORE_CASE)
 
     /**
@@ -66,6 +70,16 @@ object Dates {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         data class Hit(val date: LocalDate, val end: Int)
         val hits = mutableListOf<Hit>()
+        for (m in sameMonthRange.findAll(text)) {
+            val mon = months[m.groupValues[3].take(3).lowercase()] ?: continue
+            runCatching { hits += Hit(LocalDate.of(m.groupValues[4].toInt(), mon, m.groupValues[1].toInt()), m.range.first + 1) }
+        }
+        for (m in crossMonthRange.findAll(text)) {
+            val mon = months[m.groupValues[2].take(3).lowercase()] ?: continue
+            val y = m.groupValues[5].toInt()
+            val mon2 = months[m.groupValues[4].take(3).lowercase()] ?: continue
+            runCatching { hits += Hit(LocalDate.of(if (mon > mon2) y - 1 else y, mon, m.groupValues[1].toInt()), m.range.first + 1) }
+        }
         for (m in dayMonthYear.findAll(text)) {
             val mon = months[m.groupValues[2].take(3).lowercase()] ?: continue
             runCatching { hits += Hit(LocalDate.of(m.groupValues[3].toInt(), mon, m.groupValues[1].toInt()), m.range.last) }
@@ -75,11 +89,29 @@ object Dates {
             runCatching { hits += Hit(LocalDate.of(m.groupValues[3].toInt(), mon, m.groupValues[2].toInt()), m.range.last) }
         }
         val hit = hits.filter { !it.date.isBefore(today) }.minByOrNull { it.end } ?: return null
+        val isRangeStart = sameMonthRange.containsMatchIn(text.substring(maxOf(0, hit.end - 1)).take(60)) || crossMonthRange.containsMatchIn(text.substring(maxOf(0, hit.end - 1)).take(60))
+        if (isRangeStart) return When(hit.date.atStartOfDay(zone).toInstant().toEpochMilli(), true)
         // A time within 60 characters after the date belongs to it.
         val after = text.substring(hit.end + 1, minOf(text.length, hit.end + 61))
         val t = time.find(after)?.let { parseTime(it) }
         return if (t != null) When(hit.date.atTime(t).atZone(zone).toInstant().toEpochMilli(), false)
         else When(hit.date.atStartOfDay(zone).toInstant().toEpochMilli(), true)
+    }
+
+    /** End date of a range like "16th-17th Jan 2027" (end of that day), if the text has one. */
+    fun findRangeEnd(text: String, now: Long, zone: ZoneId = SGT): Long? {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        sameMonthRange.find(text)?.let { m ->
+            val mon = months[m.groupValues[3].take(3).lowercase()] ?: return@let
+            val d = runCatching { LocalDate.of(m.groupValues[4].toInt(), mon, m.groupValues[2].toInt()) }.getOrNull() ?: return@let
+            if (!d.isBefore(today)) return d.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
+        }
+        crossMonthRange.find(text)?.let { m ->
+            val mon = months[m.groupValues[4].take(3).lowercase()] ?: return@let
+            val d = runCatching { LocalDate.of(m.groupValues[5].toInt(), mon, m.groupValues[3].toInt()) }.getOrNull() ?: return@let
+            if (!d.isBefore(today)) return d.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
+        }
+        return null
     }
 
     private fun parseTime(m: MatchResult): LocalTime? = runCatching {

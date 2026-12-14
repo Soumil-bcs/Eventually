@@ -6,6 +6,7 @@ import sg.eventradar.core.parse.IcsParser
 import sg.eventradar.core.parse.LumaParser
 import sg.eventradar.core.parse.MeetupParser
 import sg.eventradar.core.parse.RssParser
+import sg.eventradar.core.parse.TelegramParser
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -239,6 +240,54 @@ class RadarEngine(
         SourceKind.MEETUP_SEARCH -> multi(s) { url -> MeetupParser.parse(http.get(url), url) }
         SourceKind.EVENTBRITE_SEARCH -> multi(s) { url -> EventbriteParser.parse(http.get(url), url) }
         SourceKind.HTML_LISTING -> htmlListing(s, st, now)
+        SourceKind.WATCH_PAGES -> watchPages(s, now)
+        SourceKind.TELEGRAM -> telegram(s, st, now)
+    }
+
+    /** Reads an event page found in a link, with the parser that suits the site. */
+    private fun readEventPage(link: String, now: Long): Event? {
+        val html = runCatching { http.get(link) }.getOrNull() ?: return null
+        return when {
+            link.contains("meetup.com") -> MeetupParser.parse(html, link).firstOrNull()
+            link.contains("eventbrite.") -> EventbriteParser.parse(html, link).firstOrNull()
+            else -> HtmlListingParser.detail(html, link, now)
+        }
+    }
+
+    private fun watchPages(s: SourceConfig, now: Long): SourceOutput {
+        val events = mutableListOf<Event>()
+        var lastErr: String? = null
+        var ok = 0
+        for (url in s.queries) {
+            runCatching {
+                val html = http.get(url)
+                ok++
+                HtmlListingParser.detail(html, url, now)?.let { events += it }
+            }.onFailure { lastErr = "${java.net.URI(url).host}: ${it.message}" }
+        }
+        return SourceOutput(s, events, error = if (ok == 0) lastErr else lastErr?.takeIf { events.isEmpty() })
+    }
+
+    private fun telegram(s: SourceConfig, st: EngineState, now: Long): SourceOutput {
+        val posts = TelegramParser.parse(http.get(s.url), s.name)
+            .filter { it.timeMs == null || now - it.timeMs < 90 * DAY }
+        val events = mutableListOf<Event>()
+        val checked = mutableListOf<String>()
+        var fetches = 0
+        for (p in posts.reversed()) { // newest first
+            val links = EmailExtractor.eventLinks(p.message)
+            var found = false
+            for (link in links) {
+                val key = Text.canonicalUrl(link)
+                if (key in st.events) { st.events[key]?.let { events += it }; found = true; continue }
+                if (key in st.checkedLinks || fetches >= DETAILS_PER_SOURCE) continue
+                fetches++
+                val e = readEventPage(link, now)
+                if (e != null) { events += e; found = true } else checked += key
+            }
+            if (!found) EmailExtractor.fallbackEvent(p.message, now)?.let { events += it.copy(id = Text.canonicalUrl(p.url), url = p.url, registerUrl = it.registerUrl ?: p.url) }
+        }
+        return SourceOutput(s, events, checkedLinks = checked)
     }
 
     /** Fetches the main URL and each extra URL in queries; fails only if all fail. */

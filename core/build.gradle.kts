@@ -24,3 +24,9 @@ dependencies {
 }
 
 tasks.test { useJUnitPlatform() }
+
+tasks.register<JavaExec>("probe") {
+    description = "Checks every event source against the live sites"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("sg.eventradar.core.ProbeKt")
+}

@@ -272,16 +272,52 @@ object HtmlListingParser {
         doc.select("script, style, nav, header, footer, noscript, form").remove()
         val main = doc.selectFirst("main, article, [role=main], .content, #content") ?: doc.body()
         val text = Text.htmlToText(main?.html() ?: "")
-        val start = Dates.findInText(text, now) ?: return null // not an event page we can date
+        val start = Dates.findInText((doc.selectFirst("meta[property=og:description], meta[name=description]")?.attr("content") ?: "") + "\n" + text, now)
+            ?: return null // not an event page we can date
         val metaDesc = doc.selectFirst("meta[property=og:description], meta[name=description]")?.attr("content")
+        val all = (metaDesc ?: "") + "\n" + text
+        val reg = when {
+            Regex("(applications?|registrations?|sign[- ]?ups?) (will )?(open|opening) soon|coming soon|stay tuned|save the date", RegexOption.IGNORE_CASE).containsMatchIn(all) -> RegStatus.NOT_YET_OPEN
+            Regex("(applications?|registrations?) (are |is )?(now )?closed", RegexOption.IGNORE_CASE).containsMatchIn(all) -> RegStatus.CLOSED
+            Regex("waitlist", RegexOption.IGNORE_CASE).containsMatchIn(all) -> RegStatus.WAITLIST
+            Regex("(register|apply|sign up) (now|here|today)|applications? (are |is )?(now )?open|registration (is )?(now )?open", RegexOption.IGNORE_CASE).containsMatchIn(all) -> RegStatus.OPEN
+            else -> RegStatus.UNKNOWN
+        }
         return Event(
             id = Text.canonicalUrl(pageUrl),
             title = title.substringBefore(" | ").trim(),
-            description = text.take(6000).ifBlank { metaDesc ?: "" },
+            description = (if (metaDesc != null && !text.contains(metaDesc.take(40))) metaDesc + "\n\n" + text else text).take(6000),
             startMs = start.ms, allDay = start.allDay,
+            endMs = Dates.findRangeEnd(all, now),
             url = pageUrl, registerUrl = pageUrl,
+            registration = reg,
             imageUrl = doc.selectFirst("meta[property=og:image]")?.attr("content"),
             detailsFetched = true,
         )
+    }
+}
+
+/** Public Telegram channel preview pages (https://t.me/s/<channel>). */
+object TelegramParser {
+    data class Post(val url: String, val timeMs: Long?, val message: sg.eventradar.core.EmailMessage)
+
+    fun parse(html: String, channel: String): List<Post> {
+        val doc = Jsoup.parse(html, "https://t.me/")
+        return doc.select(".tgme_widget_message").mapNotNull { m ->
+            val post = m.attr("data-post").ifBlank { return@mapNotNull null }
+            val textEl = m.selectFirst(".tgme_widget_message_text") ?: return@mapNotNull null
+            val preview = m.selectFirst(".tgme_widget_message_link_preview")
+            val text = Text.htmlToText(textEl.html()) + (preview?.let { "\n" + it.text() } ?: "")
+            val time = m.selectFirst("time[datetime]")?.attr("datetime")?.let { Dates.parse(it)?.ms }
+            val html2 = textEl.html() + (preview?.outerHtml() ?: "")
+            Post(
+                "https://t.me/$post", time,
+                sg.eventradar.core.EmailMessage(
+                    id = "tg:$post", from = channel,
+                    subject = text.lineSequence().firstOrNull { it.isNotBlank() }?.take(140) ?: "",
+                    text = text, html = html2, receivedMs = time ?: System.currentTimeMillis(),
+                ),
+            )
+        }
     }
 }
