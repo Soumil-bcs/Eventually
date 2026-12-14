@@ -50,3 +50,29 @@ class NicheCourseTest {
         kotlin.test.assertTrue(Personal.match(e, me).reasons.any { it.startsWith("Mentions architecture") })
     }
 }
+
+class TravelTest {
+    @Test
+    fun estimatesTravelFromCampus() {
+        val ntu = "Nanyang Technological University (NTU)"
+        val lorong = Event(id = "l", title = "x", url = "u", venueName = "Lorong AI", address = "1 Fusionopolis Way")
+        val cbd = Event(id = "c", title = "x", url = "u", venueName = "Some office", address = "1 Something Rd, Singapore 048616")
+        val m1 = Travel.minutes(lorong, ntu)!!
+        val m2 = Travel.minutes(cbd, ntu)!!
+        kotlin.test.assertTrue(m1 in 40..70, "one-north $m1")
+        kotlin.test.assertTrue(m2 in 60..95, "cbd $m2")
+        kotlin.test.assertEquals(null, Travel.minutes(lorong.copy(isOnline = true), ntu))
+    }
+}
+
+class CvTest {
+    @Test
+    fun linesAndStreak() {
+        val e = CareerScorer.score(Event(id = "h", title = "Hack&Roll 2027", description = "24-hour hackathon with prizes", organiser = "NUS Hackers", url = "u", startMs = Dates.parse("2027-01-16T10:00:00+08:00")!!.ms))
+        kotlin.test.assertEquals("Competed in Hack&Roll 2027 (NUS Hackers) — Jan 2027", CvLines.line(e))
+        val now = Dates.parse("2027-01-20T12:00:00+08:00")!!.ms
+        val w = 7 * 86_400_000L
+        kotlin.test.assertEquals(3, CvLines.streak(listOf(now - 86_400_000L, now - w, now - 2 * w, now - 5 * w), now))
+        kotlin.test.assertEquals(0, CvLines.streak(listOf(now - 3 * w), now))
+    }
+}

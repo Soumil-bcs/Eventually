@@ -142,7 +142,10 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         if (id in u.kept) u.copy(interested = u.interested - id, going = u.going - id) else u.copy(interested = u.interested + id)
     }
     fun open(id: String) { Repo.updateUser { it.copy(opened = it.opened + id) }; setDetail(id) }
-    val feed = FeedCtx(user, profile, matches, eligibility, onOpen = { open(it.id) }, onToggleSave = { toggleSaved(it.id) })
+    val feed = FeedCtx(user, profile, matches, eligibility, onOpen = { open(it.id) }, onToggleSave = { toggleSaved(it.id) },
+        onHide = { e -> Repo.updateUser { it.copy(hidden = it.hidden + e.id) } },
+        onMarkGoing = { e -> Repo.updateUser { it.copy(going = it.going + e.id, interested = it.interested + e.id) } },
+    )
 
     val detail = detailId?.let { engine.events[it] }
     if (detail != null) {
@@ -150,6 +153,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         DetailScreen(
             e = detail, user = user, match = matches[detail.id], eligibility = eligibility[detail.id],
             hasProfile = !profile.isEmpty, regFields = profile.registrationFields(),
+            travelMinutes = sg.eventradar.core.Travel.minutes(detail, profile.university),
             onBack = { setDetail(null) },
             onToggleSaved = { toggleSaved(detail.id) },
             onToggleGoing = {
