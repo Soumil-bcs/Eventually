@@ -139,7 +139,7 @@ object Notifier {
                     .setStyle(style)
                     .setContentIntent(openTab(context, "foryou", 3)).setAutoCancel(true).build())
             }
-            Repo.updateUser { it.copy(lastDigestMs = now) }
+            Repo.updateUser { it.copy(lastDigestMs = now, forYouBadge = if (canPost) picks.size else 0) }
         }
 
         // Registration just opened for an event the user saved or would like (e.g. Hack&Roll).

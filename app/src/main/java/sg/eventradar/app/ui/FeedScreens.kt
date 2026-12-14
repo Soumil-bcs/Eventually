@@ -204,7 +204,7 @@ fun DiscoverScreen(
 fun HelpSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
-            Text("How to read Event Radar", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text("How to read Eventually", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(16.dp))
             Legend()
         }
@@ -282,7 +282,8 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
                 Column {
                     f.Card(e)
                     val why = f.matches[e.id]?.reasons.orEmpty().filterNot { it.contains("busy") || it.startsWith("Not ") || it.startsWith("During") }
-                    if (why.isNotEmpty()) Hint("✓ " + why.take(2).joinToString(" · "), Modifier.padding(start = 32.dp, end = 24.dp, bottom = 4.dp))
+                    why.take(2).forEach { Hint("✓ $it", Modifier.padding(start = 32.dp, end = 24.dp)) }
+                    if (why.isNotEmpty()) Spacer(Modifier.height(4.dp))
                 }
             }
         }

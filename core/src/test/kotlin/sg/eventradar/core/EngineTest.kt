@@ -22,7 +22,7 @@ class ScorerTest {
         assertTrue(fair.gains.any { it.type == GainType.HIRING })
         assertTrue(fair.prep.any { it.contains("resume", true) })
         assertTrue(hack.forStudents)
-        assertTrue(workshop.topics.contains("AI / ML"))
+        assertTrue(workshop.topics.contains("Artificial intelligence and machine learning"))
     }
 
     @Test fun `get rich seminars are filtered`() {

@@ -27,8 +27,27 @@ import java.time.LocalDate
  * and every change is passed straight back so it can be saved (encrypted) at once.
  */
 
-private val UNIS = listOf("NTU", "NUS", "SMU", "SUTD", "SIT", "SUSS")
-private val PROGRAMME_KINDS = listOf("Double degree", "Second major", "Minor", "Specialisation")
+private val UNIS = listOf(
+    "Nanyang Technological University (NTU)",
+    "National University of Singapore (NUS)",
+    "Singapore Management University (SMU)",
+    "Singapore University of Technology and Design (SUTD)",
+    "Singapore Institute of Technology (SIT)",
+    "Singapore University of Social Sciences (SUSS)",
+    "University of the Arts Singapore (UAS)",
+)
+private val DEGREES = listOf(
+    "Computer Science", "Computer Engineering", "Data Science and Artificial Intelligence", "Information Systems",
+    "Information Engineering and Media", "Electrical and Electronic Engineering", "Mechanical Engineering",
+    "Business", "Business Analytics", "Accountancy", "Economics", "Mathematical Sciences", "Physics",
+    "Biological Sciences", "Communication Studies", "Psychology", "Law", "Medicine",
+)
+private const val NOT_APPLICABLE = "Not applicable (single degree)"
+private val PROGRAMME_KINDS = listOf("Double degree", "Double major", "Second major", "Minor", "Specialisation")
+private val SUBJECTS = listOf(
+    "Business", "Economics", "Entrepreneurship", "Mathematics", "Finance", "Computer Science",
+    "Data Science and Artificial Intelligence", "Psychology", "Sustainability", "Communication Studies",
+)
 
 fun GainType.explain(): String = when (this) {
     GainType.HIRING -> "Career fairs, company recruiting nights, internship talks"
@@ -40,28 +59,24 @@ fun GainType.explain(): String = when (this) {
     GainType.CREDITS -> "Free cloud or AI credits, swag and perks"
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudiesEditor(p: Profile, onChange: (Profile) -> Unit) {
     Column {
-        Label("University")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            UNIS.forEach { u -> Chip(u, p.university == u) { onChange(p.copy(university = if (p.university == u) null else u)) } }
+        Dropdown("University", p.university, UNIS) { onChange(p.copy(university = it)) }
+        Dropdown("Year of study", p.yearOfStudy?.let { "Year $it" }, (1..5).map { "Year $it" }, otherLabel = null) {
+            onChange(p.copy(yearOfStudy = it?.removePrefix("Year ")?.toIntOrNull()))
         }
-        Label("Year of study")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..5).forEach { y -> Chip("Year $y", p.yearOfStudy == y) { onChange(p.copy(yearOfStudy = if (p.yearOfStudy == y) null else y)) } }
+        Dropdown("Usual length of your degree", "${p.courseYears} years", listOf("3 years", "4 years", "5 years"), otherLabel = null) {
+            onChange(p.copy(courseYears = it?.substringBefore(" ")?.toIntOrNull() ?: 4))
         }
-        Label("Degree length")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(3, 4, 5).forEach { n -> Chip("$n years", p.courseYears == n) { onChange(p.copy(courseYears = n)) } }
-        }
-        Field("Main degree", p.course, placeholder = "e.g. Computer Science") { onChange(p.copy(course = it)) }
+        Dropdown("Main degree", p.course, DEGREES) { onChange(p.copy(course = it)) }
+        Dropdown("Level of study", if (p.postgraduate) "Postgraduate (Master's or PhD)" else "Undergraduate",
+            listOf("Undergraduate", "Postgraduate (Master's or PhD)"), otherLabel = null) { onChange(p.copy(postgraduate = it?.startsWith("Post") == true)) }
 
-        Label("Double degree, second major or minor")
-        Hint("Events for those students count as open to you too.")
+        Label("Double degree, double major, second major or minor")
+        val none = p.singleDegree && p.extraProgrammes.isEmpty()
         p.extraProgrammes.forEachIndexed { i, prog ->
-            MCard(Modifier.padding(top = 8.dp), padding = 0.dp) {
+            MCard(Modifier.padding(top = 6.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.School, prog, trailing = {
                     IconButton(onClick = { onChange(p.copy(extraProgrammes = p.extraProgrammes.filterIndexed { j, _ -> j != i })) }) {
                         Icon(Icons.Filled.Close, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -69,50 +84,42 @@ fun StudiesEditor(p: Profile, onChange: (Profile) -> Unit) {
                 })
             }
         }
-        var kind by remember { mutableStateOf(PROGRAMME_KINDS[1]) }
-        var name by remember { mutableStateOf("") }
-        var fieldKey by remember { mutableIntStateOf(0) }
-        Spacer(Modifier.height(8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PROGRAMME_KINDS.forEach { k -> Chip(k, kind == k) { kind = k; name = ""; fieldKey++ } }
+        var kind by remember { mutableStateOf<String?>(null) }
+        Dropdown(
+            if (p.extraProgrammes.isEmpty()) "Do you have one?" else "Add another",
+            if (none) NOT_APPLICABLE else kind,
+            listOf(NOT_APPLICABLE) + PROGRAMME_KINDS,
+        ) {
+            if (it == NOT_APPLICABLE) { kind = null; onChange(p.copy(singleDegree = true, extraProgrammes = emptyList())) }
+            else { kind = it; if (p.singleDegree) onChange(p.copy(singleDegree = false)) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            key(fieldKey) { Field("$kind in…", null, Modifier.weight(1f), placeholder = "e.g. Business") { name = it ?: "" } }
-            Spacer(Modifier.width(8.dp))
-            CircleButton(Icons.Filled.Add, "Add", Modifier.padding(top = 6.dp), tint = Accent) {
-                if (name.isNotBlank()) {
-                    onChange(p.copy(extraProgrammes = p.extraProgrammes + "$kind: ${name.trim()}"))
-                    name = ""; fieldKey++
-                }
+        val k = kind
+        if (k != null && !none) {
+            var subject by remember(k) { mutableStateOf<String?>(null) }
+            Dropdown("Subject of your ${k.lowercase()}", subject, SUBJECTS) { subject = it }
+            PrimaryButton("Add ${k.lowercase()}", Modifier.padding(top = 10.dp), icon = Icons.Filled.Add, enabled = !subject.isNullOrBlank()) {
+                onChange(p.copy(singleDegree = false, extraProgrammes = p.extraProgrammes + "$k: ${subject!!.trim()}"))
+                kind = null
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        MCard(padding = 0.dp) {
-            ToggleRow(Icons.Filled.WorkspacePremium, "I'm a postgraduate", "Master's or PhD", p.postgraduate) { onChange(p.copy(postgraduate = it)) }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AboutYouEditor(p: Profile, onChange: (Profile) -> Unit) {
+    val thisYear = java.time.LocalDate.now().year
     Column {
-        Label("Citizenship")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Citizenship.entries.forEach { c -> Chip(c.label, p.citizenship == c) { onChange(p.copy(citizenship = if (p.citizenship == c) null else c)) } }
+        Dropdown("Citizenship or residency status", p.citizenship?.label, Citizenship.entries.map { it.label }, otherLabel = null) { v ->
+            onChange(p.copy(citizenship = Citizenship.entries.firstOrNull { it.label == v }))
         }
-        Row {
-            Field("Birth year", p.birthYear?.toString(), Modifier.weight(1f), placeholder = "2006", type = KeyboardType.Number) {
-                onChange(p.copy(birthYear = it?.filter(Char::isDigit)?.take(4)?.toIntOrNull()))
-            }
-            Spacer(Modifier.width(12.dp))
-            Field("Graduation year", p.gradYear?.toString(), Modifier.weight(1f), placeholder = "2030", type = KeyboardType.Number) {
-                onChange(p.copy(gradYear = it?.filter(Char::isDigit)?.take(4)?.toIntOrNull()))
-            }
+        Dropdown("Year of birth", p.birthYear?.toString(), (thisYear - 15 downTo thisYear - 45).map { it.toString() }, otherLabel = null) {
+            onChange(p.copy(birthYear = it?.toIntOrNull()))
         }
-        Label("Gender (only for women-only events)")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Gender.entries.forEach { g -> Chip(g.label, p.gender == g) { onChange(p.copy(gender = if (p.gender == g) null else g)) } }
+        Dropdown("Expected year of graduation", p.gradYear?.toString(), (thisYear - 1..thisYear + 7).map { it.toString() }, otherLabel = null) {
+            onChange(p.copy(gradYear = it?.toIntOrNull()))
+        }
+        Dropdown("Gender (only used for women-only events)", p.gender?.label, Gender.entries.map { it.label }, otherLabel = null) { v ->
+            onChange(p.copy(gender = Gender.entries.firstOrNull { it.label == v }))
         }
     }
 }
@@ -121,7 +128,7 @@ fun AboutYouEditor(p: Profile, onChange: (Profile) -> Unit) {
 @Composable
 fun InterestsEditor(p: Profile, onChange: (Profile) -> Unit) {
     Column {
-        Hint("Pick any. Leave all empty to get every kind.")
+        Hint("Pick any, or none for everything.")
         Spacer(Modifier.height(8.dp))
         MCard(padding = 0.dp) {
             GainType.entries.forEachIndexed { i, g ->
@@ -145,7 +152,7 @@ fun InterestsEditor(p: Profile, onChange: (Profile) -> Unit) {
 fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     Column {
-        Hint("Events at other times get a lower match, so they rarely reach your daily picks. Multi-day hackathons are never marked down.")
+        Hint("Leave all off if you're flexible.")
         Spacer(Modifier.height(8.dp))
         MCard(padding = 0.dp) {
             TimeSlot.entries.forEachIndexed { i, t ->
@@ -165,7 +172,7 @@ fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
             }
         }
         Label("Exam weeks and other busy dates")
-        Hint("Nothing during these dates reaches your daily picks.")
+        Hint("No picks on these dates.")
         p.busyPeriods.forEachIndexed { i, b ->
             MCard(Modifier.padding(top = 8.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.EventBusy, b.label, periodText(b), tint = warnColor(), trailing = {
@@ -217,7 +224,7 @@ fun periodText(b: BusyPeriod): String {
 @Composable
 fun RegistrationEditor(p: Profile, onChange: (Profile) -> Unit) {
     Column {
-        Hint("Optional. These show as copy buttons on each event, so sign-up forms take seconds.")
+        Hint("Optional.")
         Field("Full name", p.fullName) { onChange(p.copy(fullName = it)) }
         Field("Email for sign-ups", p.email, type = KeyboardType.Email) { onChange(p.copy(email = it)) }
         Field("Phone", p.phone, type = KeyboardType.Phone) { onChange(p.copy(phone = it)) }

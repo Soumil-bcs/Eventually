@@ -42,14 +42,14 @@ object CareerScorer {
     )
 
     private val topicRules = mapOf(
-        "AI / ML" to Regex("\\b(ai|a\\.i\\.|artificial intelligence|machine learning|ml|llms?|genai|generative|gpt|claude|openai|agents?|agentic|deep learning|computer vision|nlp|rag)\\b", RegexOption.IGNORE_CASE),
+        "Artificial intelligence and machine learning" to Regex("\\b(ai|a\\.i\\.|artificial intelligence|machine learning|ml|llms?|genai|generative|gpt|claude|openai|agents?|agentic|deep learning|computer vision|nlp|rag)\\b", RegexOption.IGNORE_CASE),
         "Software engineering" to Regex("\\b(software|developers?|devs?|engineering|coding|programming|python|javascript|typescript|react|kotlin|java|golang|rust|open source|github|api|web ?dev|mobile|app development|devops|backend|frontend|full ?stack)\\b", RegexOption.IGNORE_CASE),
-        "Data" to Regex("\\b(data science|data engineering|analytics|data analyst|sql|big data|data)\\b", RegexOption.IGNORE_CASE),
-        "Cloud" to Regex("\\b(cloud|aws|azure|gcp|google cloud|kubernetes|docker|serverless)\\b", RegexOption.IGNORE_CASE),
+        "Data science and analytics" to Regex("\\b(data science|data engineering|analytics|data analyst|sql|big data|data)\\b", RegexOption.IGNORE_CASE),
+        "Cloud computing" to Regex("\\b(cloud|aws|azure|gcp|google cloud|kubernetes|docker|serverless)\\b", RegexOption.IGNORE_CASE),
         "Cybersecurity" to Regex("\\b(cyber ?security|security|infosec|ctf|pentest\\w*|soc|blue team|red team)\\b", RegexOption.IGNORE_CASE),
-        "Startups / product" to Regex("\\b(startups?|founders?|entrepreneur\\w*|venture|vc|product management|product managers?|pm|go-to-market|incubator|accelerator)\\b", RegexOption.IGNORE_CASE),
-        "Fintech / quant" to Regex("\\b(fintech|quant\\w*|trading|banking|finance|blockchain|web3|crypto)\\b", RegexOption.IGNORE_CASE),
-        "Design / UX" to Regex("\\b(ux|ui|product design|figma|design thinking)\\b", RegexOption.IGNORE_CASE),
+        "Startups and product management" to Regex("\\b(startups?|founders?|entrepreneur\\w*|venture|vc|product management|product managers?|pm|go-to-market|incubator|accelerator)\\b", RegexOption.IGNORE_CASE),
+        "Finance, fintech and quantitative trading" to Regex("\\b(fintech|quant\\w*|trading|banking|finance|blockchain|web3|crypto)\\b", RegexOption.IGNORE_CASE),
+        "Design and user experience" to Regex("\\b(ux|ui|product design|figma|design thinking)\\b", RegexOption.IGNORE_CASE),
     )
 
     private val studentRegex = Regex("\\b(students?|undergrad\\w*|university|uni|varsity|campus|ntu|nus|smu|sutd|sit|suss|youths?|fresh grads?|graduates?|early[- ]career|beginners?)\\b", RegexOption.IGNORE_CASE)
