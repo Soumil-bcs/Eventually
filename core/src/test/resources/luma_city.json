@@ -1,0 +1,8 @@
+{"entries":[
+ {"api_id":"evt-1","event":{"api_id":"evt-AAA","name":"AI Engineer Career Night: Hiring Mixer","start_at":"2027-01-20T10:30:00.000Z","end_at":"2027-01-20T13:30:00.000Z","timezone":"Asia/Singapore","url":"ai-career-night","cover_url":"https://images.lumacdn.com/x.png","location_type":"offline","calendar_api_id":"cal-ORG1","geo_address_info":{"address":"Lorong AI","full_address":"Lorong AI, 2 Fusionopolis Way, Singapore","city":"Singapore","city_state":"Singapore"}},
+  "calendar":{"api_id":"cal-ORG1","name":"AI Builders SG"},"hosts":[{"name":"Jane Tan"},{"name":"Raj Kumar"}],"guest_count":180,
+  "ticket_info":{"is_free":true,"is_sold_out":false,"is_near_capacity":true,"require_approval":true,"spots_remaining":12}},
+ {"api_id":"evt-2","event":{"api_id":"evt-BBB","name":"Sunset Yoga & Wine","start_at":"2027-01-21T11:00:00.000Z","timezone":"Asia/Singapore","url":"yoga-wine","location_type":"offline","calendar_api_id":"cal-ORG2","geo_address_info":{"address":"East Coast Park","city":"Singapore"}},
+  "calendar":{"name":"Chill SG"},"ticket_info":{"is_free":false,"price":{"cents":3500,"currency":"sgd"}}},
+ {"api_id":"evt-3","event":{"api_id":"evt-CCC","name":"SF Founders Dinner","start_at":"2027-01-21T02:00:00.000Z","timezone":"America/Los_Angeles","url":"sf-dinner","geo_address_info":{"city":"San Francisco"}}}
+],"has_more":true,"next_cursor":"CURSOR2"}
