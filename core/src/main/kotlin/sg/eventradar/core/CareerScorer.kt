@@ -5,6 +5,8 @@ package sg.eventradar.core
  * and writes a preparation checklist. Pure keyword rules: transparent, free to run and testable.
  */
 object CareerScorer {
+    val TOPICS: List<String> get() = topicRules.keys.toList()
+
     /** Score bands shown in the app. */
     const val TOP = 50
     const val GOOD = 30
@@ -122,7 +124,6 @@ object CareerScorer {
         if (GainType.NETWORKING in types || GainType.HIRING in types) out += "Have your LinkedIn QR code ready and connect with people you meet the same day, with a short note."
         if (GainType.CREDITS in types) out += "Sign up with the email you want the credits or perks on, and read how to claim them."
         if (!e.isOnline && e.startMs != null) out += "Plan your route and aim to arrive 10 minutes early; the first and last 15 minutes are best for talking to people."
-        out += "Afterwards: note what you learned and who you met; it's useful for your resume and LinkedIn."
         return out
     }
 }

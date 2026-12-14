@@ -20,7 +20,12 @@ class RadarEngine(
     private val threads: Int = 6,
     private val log: (String) -> Unit = {},
 ) {
-    data class RunResult(val state: EngineState, val newEvents: List<Event>, val errors: Map<String, String>, val touchedIds: List<String> = emptyList())
+    data class RunResult(
+        val state: EngineState, val newEvents: List<Event>, val errors: Map<String, String>,
+        val touchedIds: List<String> = emptyList(),
+        /** Known events whose registration just opened (was "not open yet"). */
+        val registrationOpened: List<Event> = emptyList(),
+    )
 
     private class SourceOutput(
         val source: SourceConfig,
@@ -118,6 +123,7 @@ class RadarEngine(
         // Prune events that are over, unless saved.
         val pruned = events.filterValues { e -> e.id in keepIds || !isOver(e, now - 2 * DAY) && !(e.startMs == null && now - e.lastSeenMs > 14 * DAY) }
         val newEvents = newIds.mapNotNull { pruned[it] }
+        val opened = pruned.values.filter { e -> prev.events[e.id]?.registration == RegStatus.NOT_YET_OPEN && e.registration == RegStatus.OPEN }
 
         val state = EngineState(
             events = pruned,
@@ -130,7 +136,7 @@ class RadarEngine(
             lastRunMs = now,
         )
         log("Done: ${pruned.size} events, ${newEvents.size} new, ${errors.size} errors")
-        return RunResult(state, newEvents, errors)
+        return RunResult(state, newEvents, errors, registrationOpened = opened)
     }
 
     /**
@@ -202,7 +208,12 @@ class RadarEngine(
         imageUrl = a.imageUrl ?: b.imageUrl,
         isFree = b.isFree ?: a.isFree,
         priceText = b.priceText ?: a.priceText,
-        registration = if (b.registration != RegStatus.UNKNOWN && sameSource(a, hit)) b.registration else if (a.registration == RegStatus.UNKNOWN) b.registration else a.registration,
+        registration = when {
+            b.registration != RegStatus.UNKNOWN && sameSource(a, hit) -> b.registration
+            a.registration == RegStatus.UNKNOWN -> b.registration
+            a.registration == RegStatus.NOT_YET_OPEN && b.registration == RegStatus.OPEN -> RegStatus.OPEN
+            else -> a.registration
+        },
         spotsRemaining = b.spotsRemaining ?: a.spotsRemaining,
         guestCount = maxOf(a.guestCount ?: 0, b.guestCount ?: 0).takeIf { it > 0 },
         regDeadlineMs = a.regDeadlineMs ?: b.regDeadlineMs,
@@ -225,7 +236,12 @@ class RadarEngine(
             if (kotlin.math.abs(od - day) > 0) return@firstOrNull false
             val ow = Text.normTitle(o.title).split(' ').filter { it.length > 1 }.toSet()
             val inter = (words intersect ow).size.toDouble()
-            inter / (words union ow).size >= 0.7
+            if (inter / (words union ow).size >= 0.7) return@firstOrNull true
+            // "Hack&Roll 2027" vs "Registration for Hack&Roll 2027 is now OPEN!"
+            val small = if (words.size <= ow.size) words else ow
+            val big = if (words.size <= ow.size) ow else words
+            small.size >= 2 && small.joinToString("").length >= 8 && big.containsAll(small) &&
+                small.any { it.any(Char::isDigit) || it.length >= 5 }
         }
     }
 
@@ -268,6 +284,8 @@ class RadarEngine(
         return SourceOutput(s, events, error = if (ok == 0) lastErr else lastErr?.takeIf { events.isEmpty() })
     }
 
+    private fun fallbackReg(text: String) = EmailExtractor.registrationIn(text)
+
     private fun telegram(s: SourceConfig, st: EngineState, now: Long): SourceOutput {
         val posts = TelegramParser.parse(http.get(s.url), s.name)
             .filter { it.timeMs == null || now - it.timeMs < 90 * DAY }
@@ -275,8 +293,12 @@ class RadarEngine(
         val checked = mutableListOf<String>()
         var fetches = 0
         for (p in posts.reversed()) { // newest first
-            val links = EmailExtractor.eventLinks(p.message)
             var found = false
+            for (l in EmailExtractor.allLinks(p.message)) {
+                val k = Text.canonicalUrl(l)
+                st.events[k]?.let { events += it.copy(registration = fallbackReg(p.message.text)); found = true }
+            }
+            val links = if (found) emptyList() else EmailExtractor.eventLinks(p.message)
             for (link in links) {
                 val key = Text.canonicalUrl(link)
                 if (key in st.events) { st.events[key]?.let { events += it }; found = true; continue }

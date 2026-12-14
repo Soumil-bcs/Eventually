@@ -104,6 +104,7 @@ fun ago(ms: Long): String {
 
 fun regText(e: Event): String? = when (e.registration) {
     RegStatus.OPEN -> "Registration open"
+    RegStatus.NOT_YET_OPEN -> "Registration not open yet"
     RegStatus.APPROVAL_REQUIRED -> "Apply: host approves guests"
     RegStatus.NEAR_CAPACITY -> "Almost full" + (e.spotsRemaining?.let { " · $it spots left" } ?: "")
     RegStatus.WAITLIST -> "Waitlist only"
@@ -115,7 +116,7 @@ fun regText(e: Event): String? = when (e.registration) {
 
 fun regColor(r: RegStatus): Color = when (r) {
     RegStatus.OPEN -> Color(0xFF16A34A)
-    RegStatus.APPROVAL_REQUIRED, RegStatus.NEAR_CAPACITY, RegStatus.WAITLIST -> Color(0xFFF59E0B)
+    RegStatus.APPROVAL_REQUIRED, RegStatus.NEAR_CAPACITY, RegStatus.WAITLIST, RegStatus.NOT_YET_OPEN -> Color(0xFFF59E0B)
     RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED -> Color(0xFFDC2626)
     RegStatus.UNKNOWN -> Color(0xFF9CA3AF)
 }

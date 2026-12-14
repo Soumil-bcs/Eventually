@@ -88,7 +88,7 @@ object Dates {
             val mon = months[m.groupValues[1].take(3).lowercase()] ?: continue
             runCatching { hits += Hit(LocalDate.of(m.groupValues[3].toInt(), mon, m.groupValues[2].toInt()), m.range.last) }
         }
-        val hit = hits.filter { !it.date.isBefore(today) }.minByOrNull { it.end } ?: return null
+        val hit = hits.filter { !it.date.isBefore(today) && it.date.year <= today.year + 3 }.minByOrNull { it.end } ?: return null
         val isRangeStart = sameMonthRange.containsMatchIn(text.substring(maxOf(0, hit.end - 1)).take(60)) || crossMonthRange.containsMatchIn(text.substring(maxOf(0, hit.end - 1)).take(60))
         if (isRangeStart) return When(hit.date.atStartOfDay(zone).toInstant().toEpochMilli(), true)
         // A time within 60 characters after the date belongs to it.

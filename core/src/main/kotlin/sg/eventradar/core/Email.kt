@@ -60,6 +60,14 @@ object EmailExtractor {
         allLinks(m).map { it.substringBefore('#') }.filter { eventLink.containsMatchIn(it.substringBefore('?')) }
             .distinctBy { Text.canonicalUrl(it) }.take(5)
 
+    /** Registration state stated in free text, e.g. "Registration for Hack&Roll 2027 is now OPEN!". */
+    fun registrationIn(text: String): RegStatus = when {
+        Regex("(registration|applications?|sign[- ]?ups?)\\b[^.!\\n]{0,40}\\b(is |are )?(now )?(open|live)\\b|now open for (registration|applications?)", opt).containsMatchIn(text) -> RegStatus.OPEN
+        Regex("(will open|opening) soon|coming soon|save the date|stay tuned", opt).containsMatchIn(text) -> RegStatus.NOT_YET_OPEN
+        Regex("(registration|applications?) (has |have |is |are )?(now )?closed", opt).containsMatchIn(text) -> RegStatus.CLOSED
+        else -> RegStatus.UNKNOWN
+    }
+
     fun plainText(m: EmailMessage): String = m.text.ifBlank { Text.htmlToText(m.html) }
 
     private val subjectPrefix = Regex("^((re|fw|fwd|aw)\\s*:\\s*|\\[[^]]{1,30}]\\s*)+", opt)
@@ -86,6 +94,7 @@ object EmailExtractor {
             organiser = m.from.substringBefore('<').trim().trim('"').ifBlank { null },
             url = register ?: "",
             registerUrl = register,
+            registration = registrationIn("$subject\n$body"),
             detailsFetched = true,
         )
     }
