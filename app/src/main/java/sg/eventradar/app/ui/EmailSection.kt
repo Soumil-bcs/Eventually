@@ -50,6 +50,7 @@ fun EmailSection(account: MailAccount?, user: UserState) {
     val clip = LocalClipboardManager.current
     var email by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf("Radar") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(account == null) }
@@ -57,7 +58,7 @@ fun EmailSection(account: MailAccount?, user: UserState) {
     SectionTitle("Event emails")
     Column(Modifier.padding(horizontal = 16.dp)) {
         if (account != null) {
-            Text("Reading ${account.email}", fontWeight = FontWeight.SemiBold)
+            Text("Reading ${account.email} · only “${account.folder}”", fontWeight = FontWeight.SemiBold)
             Text(
                 when {
                     user.mailLastCheckMs == 0L -> "Not checked yet"
@@ -70,22 +71,24 @@ fun EmailSection(account: MailAccount?, user: UserState) {
             TextButton(onClick = { Repo.disconnectMail() }) { Text("Disconnect and delete login", color = Color(0xFFDC2626)) }
         } else {
             Text(
-                "Connect a separate Gmail inbox that only receives forwarded event emails. Your real inboxes are never accessed. The login is encrypted on this phone.",
+                "Connect your Gmail. The app reads only the label you name below (a Gmail filter puts event emails there), never the rest of your inbox. The login is encrypted on this phone.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(email, { email = it.trim() }, label = { Text("Radar inbox address") }, singleLine = true,
+            OutlinedTextField(email, { email = it.trim() }, label = { Text("Gmail address") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             OutlinedTextField(pass, { pass = it.replace(" ", "") }, label = { Text("App password (16 letters)") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            OutlinedTextField(label, { label = it }, label = { Text("Only read this label") }, singleLine = true,
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             error?.let { Text("Couldn't sign in: $it", color = Color(0xFFDC2626), style = MaterialTheme.typography.bodySmall) }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     enabled = !busy && email.contains("@") && pass.length >= 12,
                     onClick = {
                         busy = true; error = null
-                        scope.launch { error = Repo.connectMail(MailAccount(email, pass)); busy = false; if (error == null) pass = "" }
+                        scope.launch { error = Repo.connectMail(MailAccount(email, pass, folder = label.trim().ifBlank { "INBOX" })); busy = false; if (error == null) pass = "" }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Orange),
                 ) { Text("Connect") }
@@ -96,14 +99,13 @@ fun EmailSection(account: MailAccount?, user: UserState) {
         if (showHelp) Column(
             Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
         ) {
-            Step("1", "Make a new Gmail account just for this, e.g. yourname.radar@gmail.com.")
-            Step("2", "In that account, turn on 2-Step Verification, then create an App password (myaccount.google.com › Security › App passwords). Enter it above.")
-            Step("3", "In your personal Gmail (on a computer): Settings › Forwarding and POP/IMAP › Add a forwarding address › the radar address. Confirm the code that arrives.")
-            Step("4", "Then create a filter with the search below › Create filter › Forward it to the radar address. Only matching emails are forwarded.")
+            Step("1", "Turn on 2-Step Verification for your Gmail, then create an App password (myaccount.google.com › Security › App passwords). Enter it above.")
+            Step("2", "In Gmail on a computer, search with the filter below › Create filter › Apply the label “Radar” (also apply to matching conversations). Gmail labels new event emails automatically from then on.")
             Text(GMAIL_FILTER, fontFamily = FontFamily.Monospace, fontSize = 11.sp,
                 modifier = Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp))
             TextButton(onClick = { clip.setText(AnnotatedString(GMAIL_FILTER)) }) { Text("Copy filter", color = Orange) }
-            Step("5", "NTU Outlook (outlook.office.com): Settings › Mail › Rules › Add rule: from or subject contains event words › Forward to the radar address. If NTU blocks forwarding you'll get a bounce email; then use Share › Event Radar on any event email in the Outlook app instead.")
+            Step("3", "NTU Outlook (outlook.office.com): Settings › Mail › Rules › Add rule: subject or sender contains event words › Forward to your Gmail. If NTU blocks forwarding you'll get a bounce email; then use Share › Event Radar on any event email in the Outlook app instead.")
+            Step("•", "Prefer not to connect your main Gmail? Make a separate Gmail just for event emails, forward to it, and enter that one with the label INBOX.")
         }
     }
 }
