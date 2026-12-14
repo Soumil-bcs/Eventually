@@ -53,6 +53,7 @@ fun DetailScreen(
     onHide: () -> Unit,
     onTogglePrep: (Int) -> Unit,
     onEditProfile: () -> Unit,
+    travelMinutes: Int? = null,
 ) {
     val ctx = LocalContext.current
     val c = MaterialTheme.colorScheme
@@ -139,7 +140,8 @@ fun DetailScreen(
                 RowDivider()
                 Info(
                     if (e.isOnline) Icons.Filled.Videocam else Icons.Filled.Place,
-                    place.firstOrNull() ?: "Online", place.getOrNull(1),
+                    place.firstOrNull() ?: "Online",
+                    listOfNotNull(place.getOrNull(1), travelMinutes?.takeIf { !e.isOnline }?.let { "About $it minutes from your campus" }).joinToString("\n").ifEmpty { null },
                     onClick = if (!e.isOnline && place.isNotEmpty()) ({ openMaps(ctx, place.last()) }) else null,
                 )
             }

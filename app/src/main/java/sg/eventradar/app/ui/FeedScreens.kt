@@ -63,7 +63,10 @@ class FeedCtx(
     val eligibility: Map<String, EligibilityResult>,
     val onOpen: (Event) -> Unit,
     val onToggleSave: (Event) -> Unit,
+    val onHide: (Event) -> Unit = {},
+    val onMarkGoing: (Event) -> Unit = {},
 ) {
+    fun travel(e: Event): String? = sg.eventradar.core.Travel.minutes(e, profile.university)?.let { "~$it min away" }
     fun match(e: Event) = matches[e.id]?.score ?: e.score
     fun status(e: Event) = if (profile.isEmpty) null else eligibility[e.id]?.status
 
@@ -75,7 +78,38 @@ class FeedCtx(
 }
 
 @Composable
-fun FeedCtx.Card(e: Event) = EventCard(e, match(e), isNew(e, user), e.id in user.kept, status(e), { onOpen(e) }, { onToggleSave(e) })
+fun FeedCtx.Card(e: Event) = EventCard(e, match(e), isNew(e, user), e.id in user.kept, status(e), { onOpen(e) }, { onToggleSave(e) }, travel(e))
+
+/** Swipe right to save, left to hide. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedCtx.SwipeCard(e: Event) {
+    val saved = e.id in user.kept
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> { if (!saved) onToggleSave(e); false }
+            SwipeToDismissBoxValue.EndToStart -> { onHide(e); true }
+            else -> false
+        }
+    })
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = {
+            val right = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            val col = if (right) Accent else badColor()
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 5.dp).clip(CardShape).background(col.copy(alpha = 0.18f))
+                    .border(1.dp, col, CardShape).padding(horizontal = 24.dp),
+                horizontalArrangement = if (right) Arrangement.Start else Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (right) Icons.Filled.Favorite else Icons.Filled.VisibilityOff, null, tint = col)
+                Spacer(Modifier.width(8.dp))
+                Text(if (right) (if (saved) "Already saved" else "Save") else "Hide", color = col, fontWeight = FontWeight.Bold)
+            }
+        },
+    ) { Card(e) }
+}
 
 @Composable
 private fun DayHeader(text: String, count: Int? = null) {
@@ -119,6 +153,7 @@ fun DiscoverScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var gainF by rememberSaveable { mutableStateOf<GainType?>(null) }
     var onlyFree by rememberSaveable { mutableStateOf(false) }
+    var nearby by rememberSaveable { mutableStateOf(false) }
     var onlyNew by rememberSaveable { mutableStateOf(false) }
     var bestFirst by rememberSaveable { mutableStateOf(false) }
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now(SGT).toString()) }
@@ -128,11 +163,12 @@ fun DiscoverScreen(
     val day = dayKey?.let { LocalDate.parse(it) }
 
     val now = System.currentTimeMillis()
-    val filtered = remember(events, f.user, f.matches, f.eligibility, query, gainF, onlyFree, onlyNew) {
+    val filtered = remember(events, f.user, f.matches, f.eligibility, query, gainF, onlyFree, onlyNew, nearby) {
         events.filter { e ->
             f.inFeed(e, now) &&
                 (gainF == null || e.gains.any { it.type == gainF }) &&
                 (!onlyFree || e.isFree == true) &&
+                (!nearby || (sg.eventradar.core.Travel.minutes(e, f.profile.university) ?: 999) <= 45) &&
                 (!onlyNew || isNew(e, f.user)) &&
                 (query.isBlank() || listOfNotNull(e.title, e.organiser, e.venueName, e.description.take(800)).any { it.contains(query, true) })
         }
@@ -168,12 +204,16 @@ fun DiscoverScreen(
                     item { Chip("New ($newCount)", onlyNew, icon = Icons.Filled.FiberNew) { onlyNew = !onlyNew } }
                     item { Chip("Best first", bestFirst, icon = Icons.Filled.Star) { bestFirst = !bestFirst } }
                     item { Chip("Free", onlyFree, icon = Icons.Filled.MoneyOff) { onlyFree = !onlyFree } }
+                    if (sg.eventradar.core.Travel.campus(f.profile.university) != null) item {
+                        Chip("Within 45 min of campus", nearby, icon = Icons.Filled.DirectionsTransit) { nearby = !nearby }
+                    }
                     items(GainType.entries) { g -> Chip(g.short(), gainF == g, g.color(), g.icon()) { gainF = if (gainF == g) null else g } }
                 }
             }
             if (calendar) {
                 item {
-                    MonthCalendar(month, { monthKey = it.toString() }, day, { dayKey = it?.toString() }, dots)
+                    MonthCalendar(month, { monthKey = it.toString() }, day, { dayKey = it?.toString() }, dots,
+                        busy = { d -> f.profile.busyPeriods.any { d.toEpochDay() in it.startDay..it.endDay } })
                     DayHeader(day?.let { Dates.format(it.atStartOfDay(SGT).toInstant().toEpochMilli(), "EEEE d MMMM") } ?: "All of " + Dates.format(month.atDay(1).atStartOfDay(SGT).toInstant().toEpochMilli(), "MMMM"), shown.size)
                 }
                 if (shown.isEmpty()) item { EmptyState(Icons.Filled.EventBusy, "Nothing on this day", "Pick another day, or tap the month name to jump back to today.") }
@@ -263,6 +303,10 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 Text("Change what you get", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
             }
+            if (picks.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Hint("← Swipe left to hide")
+                Hint("Swipe right to save →")
+            }
         }
         if (picks.isEmpty()) item {
             EmptyState(Icons.Filled.AutoAwesome, "No new picks yet", "New events that match what you're looking for show up here as soon as they're found.")
@@ -280,7 +324,7 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
             }
             items(list, key = { "fy" + it.id }) { e ->
                 Column {
-                    f.Card(e)
+                    f.SwipeCard(e)
                     val why = f.matches[e.id]?.reasons.orEmpty().filterNot { it.contains("busy") || it.startsWith("Not ") || it.startsWith("During") }
                     why.take(2).forEach { Hint("✓ $it", Modifier.padding(start = 32.dp, end = 24.dp)) }
                     if (why.isNotEmpty()) Spacer(Modifier.height(4.dp))
@@ -319,20 +363,127 @@ fun SavedScreen(events: List<Event>, f: FeedCtx) {
     val going = all.filter { it.id in u.going && !isOver(it, now) }.sortedBy { it.startMs ?: Long.MAX_VALUE }
     val saved = all.filter { it.id !in u.going && !isOver(it, now) }.sortedBy { it.startMs ?: Long.MAX_VALUE }
     val past = all.filter { isOver(it, now) }.sortedByDescending { it.startMs ?: 0 }
-    val list = when (tab) { 0 -> saved; 1 -> going; else -> past }
+    val attended = past.filter { it.id in u.going }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
         item {
             TopBar("Saved", "Events you want to come back to")
-            Segmented(listOf("Saved ${saved.size}", "Going ${going.size}", "Past ${past.size}"), tab) { tab = it }
+            Segmented(listOf("Saved", "Going", "Road map", "Past"), tab) { tab = it }
         }
-        if (list.isEmpty()) item {
-            when (tab) {
-                0 -> EmptyState(Icons.Filled.FavoriteBorder, "Nothing saved yet", "Tap the heart on any event to keep it here and check it again later.")
-                1 -> EmptyState(Icons.Filled.EventAvailable, "Not going to anything yet", "Mark an event as Going from its page. You'll get a reminder the day before.")
-                else -> EmptyState(Icons.Filled.History, "No past events", "Saved events move here once they're over.")
+        when (tab) {
+            0 -> {
+                if (saved.isEmpty()) item { EmptyState(Icons.Filled.FavoriteBorder, "Nothing saved yet", "Tap the heart on any event, or swipe right in For you.") }
+                items(saved, key = { "s" + it.id }) { f.Card(it) }
+            }
+            1 -> {
+                if (going.isEmpty()) item { EmptyState(Icons.Filled.EventAvailable, "Not going to anything yet", "Mark an event as Going from its page. You'll get a reminder the day before.") }
+                items(going, key = { "g" + it.id }) { f.Card(it) }
+            }
+            2 -> item { RoadMap(going, saved, f) }
+            else -> {
+                item { StreakCard(attended) }
+                if (past.isEmpty()) item { EmptyState(Icons.Filled.History, "No past events", "Events you saved or went to move here once they're over.") }
+                items(past, key = { "p" + it.id }) { e ->
+                    Column {
+                        f.Card(e)
+                        if (e.id in u.going) CvLineBox(e)
+                        else Row(Modifier.padding(start = 24.dp, bottom = 6.dp)) {
+                            TextButton(onClick = { f.onMarkGoing(e) }) { Text("I went to this", color = Accent, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
             }
         }
-        items(list, key = { "s" + it.id }) { f.Card(it) }
+    }
+}
+
+/** Upcoming saved and Going events on a line that ends at internship season. */
+@Composable
+private fun RoadMap(going: List<Event>, saved: List<Event>, f: FeedCtx) {
+    val c = MaterialTheme.colorScheme
+    val today = LocalDate.now(SGT)
+    val season = LocalDate.of(if (today.monthValue >= 5) today.year + 1 else today.year, 5, 1)
+    val seasonMs = season.atStartOfDay(SGT).toInstant().toEpochMilli()
+    val stops = (going + saved).filter { (it.startMs ?: Long.MAX_VALUE) < seasonMs }.sortedBy { it.startMs }
+    val weeks = java.time.temporal.ChronoUnit.WEEKS.between(today, season)
+    GradientCard {
+        Text("Road to internship season", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = c.onSurface)
+        Hint("$weeks weeks until May ${season.year}, when most summer internships start.")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tag("${going.count { (it.startMs ?: Long.MAX_VALUE) < seasonMs }} going", Accent, Icons.Filled.CheckCircle)
+            Tag("${saved.count { (it.startMs ?: Long.MAX_VALUE) < seasonMs }} saved", c.onSurfaceVariant, Icons.Filled.Favorite)
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        var lastMonth = ""
+        stops.forEach { e ->
+            val m = Dates.format(e.startMs!!, "MMMM yyyy")
+            if (m != lastMonth) {
+                lastMonth = m
+                Text(m, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.onBackground, modifier = Modifier.padding(start = 34.dp, top = 12.dp, bottom = 4.dp))
+            }
+            TimelineStop(done = e.id in f.user.going, title = e.title, sub = whenText(e) + (if (e.id in f.user.going) " · going" else " · saved")) { f.onOpen(e) }
+        }
+        TimelineStop(done = false, title = "Internship season", sub = "May to August ${season.year}", last = true, flag = true) {}
+        if (stops.isEmpty()) Hint("Save or mark events as Going and they'll appear on your road map.", Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+private fun TimelineStop(done: Boolean, title: String, sub: String, last: Boolean = false, flag: Boolean = false, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
+        Box(Modifier.width(26.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            if (!last) Box(Modifier.padding(top = 14.dp).width(2.dp).fillMaxHeight().background(Accent.copy(alpha = 0.4f)))
+            Box(
+                Modifier.padding(top = 8.dp).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (done || flag) Accent else c.background)
+                    .border(2.dp, Accent, androidx.compose.foundation.shape.CircleShape),
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f).padding(vertical = 4.dp).padding(bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (flag) { Icon(Icons.Filled.Flag, null, tint = Accent, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+                Text(title, fontWeight = FontWeight.SemiBold, color = c.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Hint(sub)
+        }
+    }
+}
+
+@Composable
+private fun StreakCard(attended: List<Event>) {
+    val streak = sg.eventradar.core.CvLines.streak(attended.mapNotNull { it.startMs })
+    GradientCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(Icons.Filled.LocalFireDepartment, if (streak > 0) warnColor() else Accent, 52.dp)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (streak == 1) "1-week streak" else "$streak-week streak", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                Hint("${attended.size} event${if (attended.size == 1) "" else "s"} attended. Go to one a week to keep it going.")
+            }
+        }
+    }
+}
+
+/** A ready-made résumé line for an event the user went to, with a copy button. */
+@Composable
+private fun CvLineBox(e: Event) {
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    var copied by remember(e.id) { mutableStateOf(false) }
+    val c = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(c.surfaceContainerHigh).border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Description, null, tint = Accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(sg.eventradar.core.CvLines.line(e), style = MaterialTheme.typography.bodySmall, color = c.onSurface, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(sg.eventradar.core.CvLines.line(e))); copied = true }) {
+            Text(if (copied) "Copied" else "Copy CV line", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
     }
 }
 

@@ -34,6 +34,7 @@ fun MonthCalendar(
     selected: LocalDate?,
     onSelect: (LocalDate?) -> Unit,
     dots: Map<LocalDate, List<Int>>,
+    busy: (LocalDate) -> Boolean = { false },
 ) {
     val c = MaterialTheme.colorScheme
     val today = LocalDate.now(SGT)
@@ -68,9 +69,19 @@ fun MonthCalendar(
                     val isSel = day == selected
                     val isToday = day == today
                     val list = dots[day].orEmpty()
+                    val best = list.maxOrNull() ?: 0
+                    val isBusy = busy(day)
+                    val heat = when {
+                        isSel -> Accent
+                        isBusy -> c.onSurface.copy(alpha = 0.08f)
+                        best >= sg.eventradar.core.CareerScorer.TOP -> Accent.copy(alpha = 0.30f)
+                        best >= sg.eventradar.core.CareerScorer.GOOD -> Accent.copy(alpha = 0.14f)
+                        else -> Color.Transparent
+                    }
                     Column(
                         Modifier.weight(1f).height(48.dp).padding(2.dp).clip(CircleShape)
-                            .then(if (isSel) Modifier.background(Accent) else if (isToday) Modifier.border(1.5.dp, Accent, CircleShape) else Modifier)
+                            .background(heat)
+                            .then(if (!isSel && isToday) Modifier.border(1.5.dp, Accent, CircleShape) else Modifier)
                             .clickable { onSelect(if (isSel) null else day) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -80,6 +91,7 @@ fun MonthCalendar(
                             fontWeight = if (list.isNotEmpty() || isToday) FontWeight.Bold else FontWeight.Normal,
                             color = when {
                                 isSel -> c.onPrimary
+                                isBusy -> c.onSurfaceVariant.copy(alpha = 0.45f)
                                 day.isBefore(today) -> c.onSurfaceVariant.copy(alpha = 0.6f)
                                 else -> c.onSurface
                             },
@@ -93,6 +105,21 @@ fun MonthCalendar(
                 }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            HeatKey(Accent.copy(alpha = 0.30f), "Great day")
+            HeatKey(Accent.copy(alpha = 0.14f), "Good day")
+            HeatKey(c.onSurface.copy(alpha = 0.08f), "Busy or exams")
+        }
+    }
+}
+
+@Composable
+private fun HeatKey(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

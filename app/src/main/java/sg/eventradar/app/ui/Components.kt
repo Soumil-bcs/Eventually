@@ -572,6 +572,7 @@ fun EventCard(
     eligibility: EligibilityStatus?,
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
+    travel: String? = null,
 ) {
     val c = MaterialTheme.colorScheme
     MCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), onClick = onClick, padding = 12.dp) {
@@ -583,6 +584,7 @@ fun EventCard(
                 val meta = listOfNotNull(
                     if (e.startMs != null) timeRange(e) else null,
                     e.venueName ?: if (e.isOnline) "Online" else null,
+                    travel,
                     if (e.isFree == true) "Free" else e.priceText,
                 ).joinToString(" · ")
                 if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
