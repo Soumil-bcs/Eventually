@@ -1,0 +1,12 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:abc
+SUMMARY:Cloud Workshop: Deploy your first API\, hands-on
+DTSTART;TZID=Asia/Singapore:20270110T140000
+DTEND:20270110T090000Z
+LOCATION:AWS Singapore Office\, Marina One
+DESCRIPTION:Bring a laptop.\nRegister: https://luma.com/cloud-ws
+URL:https://luma.com/cloud-ws
+END:VEVENT
+END:VCALENDAR
