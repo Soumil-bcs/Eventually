@@ -32,16 +32,13 @@ private fun diagnose(url: String) {
 fun main() {
     if (System.getenv("PROBE_DIAG") != null) {
         listOf(
-            "https://www.ntu.edu.sg/computing/news-events/events", "https://www.ntu.edu.sg/careers/events",
-            "https://www.ntu.edu.sg/life-at-ntu/student-life/events", "https://www.ntu.edu.sg/innovation/news-events",
-            "https://events.comp.nus.edu.sg/", "https://nus.edu.sg/cfg/events", "https://sis.smu.edu.sg/events",
-            "https://gdg.community.dev/api/event_slim/for_chapter/495/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date",
-                ).forEach(::diagnose)
+            "https://www.ntu.edu.sg/innovates/news-events/events", "https://computing.smu.edu.sg/events",
+            "https://www.tech.gov.sg/events/stackx-cybersecurity-2026/",
+        ).forEach(::diagnose)
         println("\n--- detail pages")
         listOf(
-            "https://www.tech.gov.sg/events/industry-engagement-2026/",
-            "https://www.sginnovate.com/event/roast-my-techstack-12",
-            "https://gdg.community.dev/events/details/google-gdg-singapore-presents-google-builders-night-building-next-gen-ai-agents/",
+            "https://www.ntu.edu.sg/computing/news-events/events/detail/2027/01/07/default-calendar/ccds-research-fest-2027",
+            "https://www.tech.gov.sg/events/stackx-cybersecurity-2026/",
         ).forEach { u ->
             runCatching {
                 val e = HtmlListingParser.detail(OkHttpFetcher().get(u), u, System.currentTimeMillis())

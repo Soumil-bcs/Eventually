@@ -369,11 +369,21 @@ class RadarEngine(
         return SourceOutput(s, events, error = if (fetched.isEmpty() && due.isNotEmpty()) lastErr else null, fetchedCalendars = fetched)
     }
 
+    /** The date some sites put in event links, like /2027/01/07/. */
+    private fun urlDate(link: String): java.time.LocalDate? =
+        Regex("/(20\\d\\d)/(\\d\\d)/(\\d\\d)/").find(link)?.destructured?.let { (y, m, d) ->
+            runCatching { java.time.LocalDate.of(y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
+        }
+
     private fun htmlListing(s: SourceConfig, st: EngineState, now: Long): SourceOutput {
         val listing = HtmlListingParser.listing(http.get(s.url), s.url, s.linkPattern)
         val events = listing.events.toMutableList()
         val known = st.events.keys + events.map { it.id }
-        val toCheck = listing.links.filter { Text.canonicalUrl(it) !in known && Text.canonicalUrl(it) !in st.checkedLinks }.take(DETAILS_PER_SOURCE)
+        val today = java.time.LocalDate.now(SGT)
+        val toCheck = listing.links
+            .filter { Text.canonicalUrl(it) !in known && Text.canonicalUrl(it) !in st.checkedLinks }
+            .filterNot { link -> urlDate(link)?.isBefore(today.minusDays(1)) == true } // e.g. .../detail/2026/11/27/... is already over
+            .take(DETAILS_PER_SOURCE)
         val checked = mutableListOf<String>()
         for (link in toCheck) {
             val html = runCatching { http.get(link) }.getOrNull() ?: continue

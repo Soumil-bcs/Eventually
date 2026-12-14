@@ -80,6 +80,9 @@ object EmailExtractor {
         val body = plainText(m)
         val subject = m.subject.replace(subjectPrefix, "").trim()
         if (subject.isBlank() || !eventWords.containsMatchIn("$subject\n$body")) return null
+        // A post that is only a link (e.g. "https://hacknroll.org 👀") is not an event title.
+        val words = subject.replace(Regex("https?://\\S+"), " ").split(Regex("\\s+")).count { w -> w.count(Char::isLetter) >= 2 }
+        if (words < 2) return null
         val start = Dates.findInText("$subject\n$body", now) ?: return null
         val links = allLinks(m)
         val register = links.firstOrNull { registerLink.containsMatchIn(it) } ?: links.firstOrNull()

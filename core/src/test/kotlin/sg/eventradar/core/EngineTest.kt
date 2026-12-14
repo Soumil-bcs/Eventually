@@ -42,7 +42,7 @@ class EngineTest {
             url.contains("calendar/get-items") -> """{"entries":[],"has_more":false}"""
             url.contains("/event/get?api_id=evt-AAA") -> fixture("luma_event.json")
             url.contains("/event/get") -> """{"description_mirror":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Relax by the sea."}]}]}}"""
-            url.contains("ntu.edu.sg/events") -> fixture("jsonld_page.html")
+            url.contains("ntu.edu.sg/computing/news-events/events") -> fixture("jsonld_page.html")
             else -> throw IOException("HTTP 404")
         }
     }
@@ -80,7 +80,7 @@ class EngineTest {
             when {
                 url.contains("/url?url=") -> """{"data":{"place":{"api_id":"discplace-sg"}}}"""
                 url.contains("get-paginated-events") && !url.contains("query=") -> fixture("luma_city.json").replace("\"has_more\":true", "\"has_more\":false")
-                url.contains("ntu.edu.sg/events") -> """<script type="application/ld+json">{"@type":"Event","name":"AI Engineer Career Night - Hiring Mixer","startDate":"2027-01-20T18:30:00+08:00","url":"https://www.ntu.edu.sg/events/x"}</script>"""
+                url.contains("ntu.edu.sg/computing/news-events/events") -> """<script type="application/ld+json">{"@type":"Event","name":"AI Engineer Career Night - Hiring Mixer","startDate":"2027-01-20T18:30:00+08:00","url":"https://www.ntu.edu.sg/events/x"}</script>"""
                 url.contains("/event/get") -> fixture("luma_event.json")
                 else -> """{"entries":[],"has_more":false}"""
             }.also { calls += url }

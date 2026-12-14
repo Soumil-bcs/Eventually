@@ -99,7 +99,9 @@ object CareerScorer {
         // Popularity is a weak signal of quality.
         e.guestCount?.let { if (it >= 100) score += 4 else if (it >= 40) score += 2 }
 
-        val final = score.coerceIn(0, 100)
+        var final = score.coerceIn(0, 100)
+        // Flagship events on the hand-picked watchlist (Hack&Roll, HackoMania...) are always worth a look.
+        if (e.sources.any { it.sourceId == "watchlist" }) final = maxOf(final, TOP + 8)
         return e.copy(score = final, gains = gains.sortedBy { it.type.ordinal }, topics = topics, forStudents = forStudents, prep = prep(e, gains))
     }
 
