@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import sg.eventradar.app.data.Repo
 import sg.eventradar.app.data.UserState
 import sg.eventradar.core.Profile
@@ -45,14 +46,14 @@ import sg.eventradar.core.Profile
 private data class IntroStep(val icon: ImageVector, val title: String, val text: String, val skippable: Boolean = false)
 
 private val STEPS = listOf(
-    IntroStep(Icons.Filled.Explore, "Event Radar", "Career events, talks and hackathons across Singapore, and which ones are worth your time."),
-    IntroStep(Icons.AutoMirrored.Filled.HelpOutline, "How to read it", "Every event shows the same few things. Here's what they mean."),
-    IntroStep(Icons.Filled.School, "Your studies", "So events for your university, year or degree count as open to you. Add a double degree, second major or minor too.", skippable = true),
-    IntroStep(Icons.Filled.Badge, "A bit about you", "Some events are only for citizens, certain ages or women. Skip anything you'd rather not say.", skippable = true),
-    IntroStep(Icons.Filled.Interests, "What are you looking for?", "Your daily picks only include these.", skippable = true),
-    IntroStep(Icons.Filled.Schedule, "When are you free?", "So the app doesn't pick events you can't make.", skippable = true),
-    IntroStep(Icons.Filled.ContentCopy, "Sign-up details", "Saved here so you can copy them into registration forms in one tap.", skippable = true),
-    IntroStep(Icons.Filled.NotificationsActive, "Last bits", "How you'd like to hear about new events."),
+    IntroStep(Icons.Filled.Explore, "Eventually", "Career events in Singapore, picked for you."),
+    IntroStep(Icons.AutoMirrored.Filled.HelpOutline, "Reading an event", "Three things to know."),
+    IntroStep(Icons.Filled.School, "Your studies", "To check which events you can join.", skippable = true),
+    IntroStep(Icons.Filled.Badge, "About you", "Some events have rules. Skip anything.", skippable = true),
+    IntroStep(Icons.Filled.Interests, "What do you want?", "Your daily picks use this.", skippable = true),
+    IntroStep(Icons.Filled.Schedule, "When are you free?", "Busy times get fewer picks.", skippable = true),
+    IntroStep(Icons.Filled.ContentCopy, "Sign-up details", "Copy them into forms in one tap.", skippable = true),
+    IntroStep(Icons.Filled.NotificationsActive, "Notifications", "Choose what you hear about."),
 )
 
 /** First-run setup. Answers are saved encrypted on the phone as you go, and can be changed in Settings. */
@@ -65,6 +66,16 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
     fun save(p: Profile) = Repo.saveProfile(p)
     BackHandler(enabled = step > 0) { step-- }
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val scope = rememberCoroutineScope()
+    var restoring by remember { mutableStateOf(false) }
+    var restorePw by remember { mutableStateOf("") }
+    var restoreError by remember { mutableStateOf<String?>(null) }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) scope.launch { restoreError = Repo.restoreBackup(uri, restorePw); restorePw = "" }
+    }
+    if (restoring) PasswordDialog("Restore a backup", "Enter the backup's password, then pick the folder it's in.", onDismiss = { restoring = false }) { pw ->
+        restorePw = pw; restoring = false; pickBackup.launch(null)
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // Progress
@@ -93,10 +104,13 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                     Text(st.text, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(28.dp))
                     MCard {
-                        Bullet(Icons.Filled.TravelExplore, "Reads 20+ public sources", "Luma, Meetup, Eventbrite, university and community sites, Telegram channels")
-                        Bullet(Icons.Filled.AutoAwesome, "Picks what fits you", "Based on what you want and when you're free")
-                        Bullet(Icons.Filled.Lock, "Private", "Your answers stay on this phone, encrypted. Nothing is uploaded.")
+                        Bullet(Icons.Filled.TravelExplore, "20+ sources", "Luma, Meetup, universities, Telegram")
+                        Bullet(Icons.Filled.AutoAwesome, "Picked for you", "By what you want and when you're free")
+                        Bullet(Icons.Filled.Lock, "Private", "Everything stays on this phone")
                     }
+                    Spacer(Modifier.height(14.dp))
+                    SecondaryButton("Restore from a backup", Modifier.fillMaxWidth(), icon = Icons.Filled.Restore) { restoring = true }
+                    restoreError?.let { Text(it, color = badColor(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
                 } else {
                     IconBubble(st.icon, size = 52.dp)
                     Spacer(Modifier.height(14.dp))
@@ -119,11 +133,11 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                         6 -> RegistrationEditor(profile, ::save)
                         7 -> {
                             MCard(padding = 0.dp) {
-                                ToggleRow(Icons.Filled.Today, "Daily picks", "One notification a day with new events that fit you", user.digestOn) { on -> Repo.updateUser { it.copy(digestOn = on) } }
+                                ToggleRow(Icons.Filled.Today, "Daily picks", "One a day", user.digestOn) { on -> Repo.updateUser { it.copy(digestOn = on) } }
                                 RowDivider()
-                                ToggleRow(Icons.Filled.HowToReg, "Registration opens", "When sign-ups open for events you'd want", user.registrationAlertsOn) { on -> Repo.updateUser { it.copy(registrationAlertsOn = on) } }
+                                ToggleRow(Icons.Filled.HowToReg, "Sign-ups open", "For events you'd want", user.registrationAlertsOn) { on -> Repo.updateUser { it.copy(registrationAlertsOn = on) } }
                                 RowDivider()
-                                ToggleRow(Icons.Filled.Block, "Show events I may not be able to attend", "Off hides events that aren't open to you", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
+                                ToggleRow(Icons.Filled.Block, "Show events I can't join", "Off hides them", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
                             }
                             Spacer(Modifier.height(12.dp))
                             if (Build.VERSION.SDK_INT >= 33) SecondaryButton("Allow notifications", Modifier.fillMaxWidth(), icon = Icons.Filled.Notifications) {
@@ -133,7 +147,6 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                             SecondaryButton("Let it check in the background", Modifier.fillMaxWidth(), icon = Icons.Filled.BatteryChargingFull) {
                                 runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))) }
                             }
-                            Hint("Samsung phones pause apps they think are idle. Allowing this keeps the 15-minute checks running.", Modifier.padding(top = 8.dp))
                         }
                     }
                 }

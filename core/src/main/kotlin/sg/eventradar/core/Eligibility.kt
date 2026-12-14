@@ -3,7 +3,12 @@ package sg.eventradar.core
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class Citizenship(val label: String) { SINGAPOREAN("Singapore citizen"), PR("Singapore PR"), FOREIGNER("International student") }
+enum class Citizenship(val label: String) {
+    SINGAPOREAN("Singapore Citizen"),
+    PR("Singapore Permanent Resident"),
+    FOREIGNER("International student (Student's Pass)"),
+    OTHER("Other (for example Dependant's Pass)"),
+}
 
 @Serializable
 enum class TimeSlot(val label: String) { WEEKDAY_DAY("Weekday daytime"), WEEKDAY_EVENING("Weekday evenings"), WEEKEND("Weekends") }
@@ -13,7 +18,7 @@ enum class TimeSlot(val label: String) { WEEKDAY_DAY("Weekday daytime"), WEEKDAY
 data class BusyPeriod(val label: String, val startDay: Long, val endDay: Long)
 
 @Serializable
-enum class Gender(val label: String) { MALE("Male"), FEMALE("Female"), OTHER("Other / prefer not to say") }
+enum class Gender(val label: String) { MALE("Male"), FEMALE("Female"), OTHER("Non-binary, other or prefer not to say") }
 
 /** The user's details, used only on the phone to check who an event is open to. Every field is optional. */
 @Serializable
@@ -25,6 +30,8 @@ data class Profile(
     val course: String? = null,
     /** Double degree, second major or minor, e.g. "Second major: Business". */
     val extraProgrammes: List<String> = emptyList(),
+    /** Ticked "Not applicable": a single degree with no second major or minor. */
+    val singleDegree: Boolean = false,
     val citizenship: Citizenship? = null,
     val birthYear: Int? = null,
     val gradYear: Int? = null,
@@ -143,7 +150,7 @@ object EligibilityChecker {
             if (!exclusive.containsMatchIn(s) || !studentWord.containsMatchIn(s)) continue
             val named = unis.filterValues { it.containsMatchIn(s) }.keys
             if (named.isEmpty() || named.size > 3) continue
-            val ok = p.university?.let { u -> named.any { it.equals(u.trim(), true) } }
+            val ok = p.university?.let { u -> named.any { k -> k.equals(u.trim(), true) || unis.getValue(k).containsMatchIn(u) } }
             out += Restriction("${named.joinToString("/")} students", quote(s), ok)
             break
         }
@@ -151,7 +158,7 @@ object EligibilityChecker {
         sentences.firstOrNull { citizensOnly.containsMatchIn(it) }?.let { s ->
             out += Restriction("Singapore citizens only", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN })
         } ?: sentences.firstOrNull { citizensPr.containsMatchIn(it) }?.let { s ->
-            out += Restriction("Singaporeans / PRs", quote(s), p.citizenship?.let { it != Citizenship.FOREIGNER })
+            out += Restriction("Singaporeans / PRs", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN || it == Citizenship.PR })
         }
         // Year of study
         val y = p.yearOfStudy

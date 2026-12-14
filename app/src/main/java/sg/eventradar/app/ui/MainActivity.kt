@@ -174,10 +174,8 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     BackHandler(enabled = tab == "settings" && settingsPage != null) { settingsPage = null }
     BackHandler(enabled = tab != "discover" && settingsPage == null) { tab = "discover" }
 
-    val now = System.currentTimeMillis()
-    val picksCount = remember(events, user, profile) {
-        events.count { it.firstSeenMs > user.lastDigestMs && it.id !in user.opened && now - it.firstSeenMs < 7 * 86_400_000L && Repo.wanted(it, user, profile) }
-    }
+    // The badge only counts picks from the last daily notification, and clears once For you is opened.
+    LaunchedEffect(tab, user.forYouBadge) { if (tab == "foryou" && user.forYouBadge > 0) Repo.updateUser { it.copy(forYouBadge = 0) } }
     Box(Modifier.fillMaxSize()) {
         when (tab) {
             "foryou" -> ForYouScreen(events, feed) { tab = "settings"; settingsPage = SettingsPage.LOOKING }
@@ -190,7 +188,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         PillNav(
             listOf(
                 NavItem("discover", "Discover", Icons.Filled.Explore),
-                NavItem("foryou", "For you", Icons.Filled.AutoAwesome, picksCount),
+                NavItem("foryou", "For you", Icons.Filled.AutoAwesome, user.forYouBadge),
                 NavItem("saved", "Saved", Icons.Filled.Favorite),
                 NavItem("settings", "Settings", Icons.Filled.Settings),
             ),

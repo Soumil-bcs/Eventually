@@ -61,35 +61,38 @@ fun DetailScreen(
     val score = match?.score ?: e.score
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // Hero
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            if (e.imageUrl != null) {
-                AsyncImage(model = e.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        // Banner only when the event has its own picture; otherwise a plain top bar.
+        var imageOk by remember(e.id) { mutableStateOf(e.imageUrl != null) }
+        val buttons: @Composable RowScope.() -> Unit = {
+            CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
+            Spacer(Modifier.weight(1f))
+            CircleButton(Icons.Filled.Share, "Share") { share(ctx, e) }
+            CircleButton(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (saved) "Remove from saved" else "Save",
+                tint = if (saved) Accent else c.onSurface, onClick = onToggleSaved)
+        }
+        if (imageOk) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                AsyncImage(model = e.imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                    onError = { imageOk = false })
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent, c.background))))
-            } else {
-                val g = mainGain(e)
-                Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Accent.copy(alpha = 0.35f), c.background))), contentAlignment = Alignment.Center) {
-                    Icon(g?.icon() ?: Icons.Filled.Event, null, tint = Accent.copy(alpha = 0.8f), modifier = Modifier.size(72.dp))
-                }
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
             }
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircleButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
-                Spacer(Modifier.weight(1f))
-                CircleButton(Icons.Filled.Share, "Share") { share(ctx, e) }
-                CircleButton(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (saved) "Remove from saved" else "Save",
-                    tint = if (saved) Accent else c.onSurface, onClick = onToggleSaved)
-            }
+        } else {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
 
-        // Title
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Text(
-                (whenText(e) + (e.startMs?.let { " · " + countdown(it) } ?: "")).uppercase(),
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Accent,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(e.title, style = MaterialTheme.typography.headlineSmall, color = c.onBackground)
-            e.organiser?.let { Hint("by $it", Modifier.padding(top = 2.dp)) }
+        // Title (with a date tile when there's no banner)
+        Row(Modifier.padding(horizontal = 20.dp, vertical = if (imageOk) 0.dp else 4.dp), verticalAlignment = Alignment.Top) {
+            if (!imageOk) { DateTile(e.startMs); Spacer(Modifier.width(14.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (whenText(e) + (e.startMs?.let { " · " + countdown(it) } ?: "")).uppercase(),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Accent,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(e.title, style = MaterialTheme.typography.headlineSmall, color = c.onBackground)
+                e.organiser?.let { Hint("by $it", Modifier.padding(top = 2.dp)) }
+            }
         }
 
         // Match summary
@@ -99,9 +102,8 @@ fun DetailScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(scoreLabel(score), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = scoreColor(score))
-                    val why = match?.reasons?.take(2)?.joinToString(" · ")?.takeIf { it.isNotBlank() }
-                        ?: e.gains.take(2).joinToString(" · ") { it.type.label }
-                    if (why.isNotBlank()) Hint(why)
+                    val why = match?.reasons?.take(2)?.takeIf { it.isNotEmpty() } ?: e.gains.take(2).map { it.type.label }
+                    why.forEach { Hint("• $it") }
                 }
             }
             if (eligibility != null && hasProfile) {
@@ -158,9 +160,10 @@ fun DetailScreen(
         // Folded extras
         if (e.gains.isNotEmpty() || !match?.reasons.isNullOrEmpty()) {
             Collapsible(Icons.Filled.AutoAwesome, "Why it's a match", e.gains.joinToString(" · ") { it.type.short() }) {
-                match?.reasons?.forEach { Hint("• $it", Modifier.padding(bottom = 4.dp)) }
+                match?.reasons?.takeIf { it.isNotEmpty() }?.let { ItemList(it, Icons.Filled.Check); Spacer(Modifier.height(8.dp)) }
                 e.gains.forEach { g ->
-                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                    Row(Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh)
+                        .border(1.dp, c.outlineVariant, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.Top) {
                         Icon(g.type.icon(), null, tint = g.type.color(), modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
                         Column {
@@ -183,8 +186,11 @@ fun DetailScreen(
                 eligibility.restrictions.forEach { r ->
                     Spacer(Modifier.height(8.dp))
                     val col = when (r.ok) { true -> goodColor(); false -> badColor(); null -> warnColor() }
-                    Text((when (r.ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + r.label, fontWeight = FontWeight.SemiBold, color = col)
-                    Hint("“${r.quote}”")
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh)
+                        .border(1.dp, col.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(10.dp)) {
+                        Text((when (r.ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + r.label, fontWeight = FontWeight.SemiBold, color = col)
+                        Hint("“${r.quote}”")
+                    }
                 }
                 if (!hasProfile) TextButton(onClick = onEditProfile) { Text("Add your details", color = Accent, fontWeight = FontWeight.Bold) }
                 Hint("Based on the event's own wording, so double-check on the event page.", Modifier.padding(top = 8.dp))
@@ -195,7 +201,10 @@ fun DetailScreen(
             val done = user.prepDone[e.id] ?: emptySet()
             Collapsible(Icons.Filled.Checklist, "How to prepare", "${done.size} of ${e.prep.size} done") {
                 e.prep.forEachIndexed { i, step ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onTogglePrep(i) }, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if (i in done) Accent.copy(alpha = 0.08f) else c.surfaceContainerHigh)
+                        .border(1.dp, if (i in done) Accent.copy(alpha = 0.5f) else c.outlineVariant, RoundedCornerShape(12.dp))
+                        .clickable { onTogglePrep(i) }.padding(end = 12.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = i in done, onCheckedChange = { onTogglePrep(i) },
                             colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = c.onPrimary, uncheckedColor = c.onSurfaceVariant))
                         Text(step, style = MaterialTheme.typography.bodyMedium, color = if (i in done) c.onSurfaceVariant else c.onSurface)

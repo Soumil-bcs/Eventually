@@ -13,7 +13,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Event Radar"
+        android:label="Eventually"
         android:supportsRtl="true"
         android:theme="@style/Theme.EventRadar">
         <activity
@@ -26,7 +26,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <!-- Share an event email or message from any app (Outlook, Gmail, Telegram...) -->
-            <intent-filter android:label="Add to Event Radar">
+            <intent-filter android:label="Add to Eventually">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/*" />

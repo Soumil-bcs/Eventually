@@ -137,13 +137,13 @@ fun GainType.icon(): ImageVector = when (this) {
 
 /** Short names for the filter chips. */
 fun GainType.short(): String = when (this) {
-    GainType.HIRING -> "Hiring"
-    GainType.MENTORSHIP -> "Mentors"
-    GainType.COMPETITION -> "Hackathons"
-    GainType.SKILLS -> "Workshops"
+    GainType.HIRING -> "Hiring and internships"
+    GainType.MENTORSHIP -> "Mentoring"
+    GainType.COMPETITION -> "Hackathons and competitions"
+    GainType.SKILLS -> "Hands-on workshops"
     GainType.INDUSTRY -> "Industry talks"
     GainType.NETWORKING -> "Networking"
-    GainType.CREDITS -> "Free credits"
+    GainType.CREDITS -> "Free credits and perks"
 }
 
 fun host(url: String) = runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrDefault("site")
@@ -614,60 +614,154 @@ fun EventCard(
     }
 }
 
-/** Small explanation of the numbers and badges, used in the intro and behind the "?" button. */
+/** Short explanation of the numbers and badges, used in the intro and behind the "?" button. Each item has its own box. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Legend() {
     val c = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MatchRing(82)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("The number in the ring", fontWeight = FontWeight.Bold, color = c.onSurface)
-                Hint("How well the event fits you, out of 100. It goes up for hiring, mentors, hackathons and workshops, and for the kinds of events and times you picked. It goes down for events in your busy times or exam weeks.")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LegendBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MatchRing(82)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Match, out of 100", fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Hint("How well the event fits you.")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LegendDot(scoreColor(CareerScorer.TOP), "Great", "${CareerScorer.TOP}+")
+                LegendDot(scoreColor(CareerScorer.GOOD), "Good", "${CareerScorer.GOOD}+")
+                LegendDot(scoreColor(0), "Weak", "below")
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LegendDot(scoreColor(CareerScorer.TOP), "${CareerScorer.TOP}+", "Great")
-            LegendDot(scoreColor(CareerScorer.GOOD), "${CareerScorer.GOOD}–${CareerScorer.TOP - 1}", "Good")
-            LegendDot(scoreColor(0), "under ${CareerScorer.GOOD}", "Weak")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DateTile(System.currentTimeMillis())
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("The date tile", fontWeight = FontWeight.Bold, color = c.onSurface)
-                Hint("Month, day and weekday the event starts. TBC means the organiser hasn't set a date yet.")
+        LegendBox {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DateTile(System.currentTimeMillis())
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Start date", fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Hint("TBC means no date yet.")
+                }
             }
         }
-        Column {
+        LegendBox {
             Text("What you'd gain", fontWeight = FontWeight.Bold, color = c.onSurface)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 GainType.entries.forEach { GainBadge(it) }
             }
         }
-        Column {
-            Text("Other tags", fontWeight = FontWeight.Bold, color = c.onSurface)
-            Spacer(Modifier.height(6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tag("NEW", Accent)
-                Tag(EligibilityStatus.NOT_ELIGIBLE.label(), EligibilityStatus.NOT_ELIGIBLE.color(), EligibilityStatus.NOT_ELIGIBLE.icon())
-                Tag(EligibilityStatus.CHECK.label(), EligibilityStatus.CHECK.color(), EligibilityStatus.CHECK.icon())
-                Tag("Registration not open yet", warnColor())
-            }
-            Spacer(Modifier.height(6.dp))
-            Hint("NEW: found in the last 3 days and not opened yet. “Not open to you” and “Check who can go” come from the event's own wording compared with your details. The heart saves an event to your Saved list.")
+        LegendBox {
+            Text("Tags", fontWeight = FontWeight.Bold, color = c.onSurface)
+            Spacer(Modifier.height(8.dp))
+            LegendTag({ Tag("NEW", Accent) }, "Found in the last 3 days")
+            LegendTag({ Tag(EligibilityStatus.NOT_ELIGIBLE.label(), EligibilityStatus.NOT_ELIGIBLE.color(), EligibilityStatus.NOT_ELIGIBLE.icon()) }, "Your details don't fit")
+            LegendTag({ Tag(EligibilityStatus.CHECK.label(), EligibilityStatus.CHECK.color(), EligibilityStatus.CHECK.icon()) }, "Read the rules on the event page")
         }
     }
 }
 
 @Composable
-private fun LegendDot(color: Color, range: String, label: String) {
+private fun LegendBox(content: @Composable ColumnScope.() -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surfaceContainerHigh)
+            .border(1.dp, c.outlineVariant, RoundedCornerShape(16.dp)).padding(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun LegendTag(tag: @Composable () -> Unit, text: String) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        tag()
+        Spacer(Modifier.width(10.dp))
+        Hint(text)
+    }
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String, range: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(5.dp))
         Text("$label $range", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/**
+ * Form-style drop-down (like an official application form). The last choice can be "Other",
+ * which opens a text box for anything not in the list.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Dropdown(
+    label: String,
+    value: String?,
+    options: List<String>,
+    modifier: Modifier = Modifier,
+    otherLabel: String? = "Other (type it in)",
+    placeholder: String = "Select",
+    onChange: (String?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val isOther = value != null && value !in options
+    var typing by remember(label) { mutableStateOf(isOther) }
+    val shown = when {
+        typing || isOther -> otherLabel ?: value ?: ""
+        else -> value ?: ""
+    }
+    Column(modifier.fillMaxWidth().padding(top = 6.dp)) {
+        ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+            OutlinedTextField(
+                value = shown, onValueChange = {}, readOnly = true, singleLine = true,
+                label = { Text(label) },
+                placeholder = { Text(placeholder) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Accent, focusedLabelColor = Accent,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                ),
+                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                options.forEach { o ->
+                    DropdownMenuItem(
+                        text = { Text(o, color = MaterialTheme.colorScheme.onSurface, fontWeight = if (o == value) FontWeight.Bold else FontWeight.Normal) },
+                        onClick = { typing = false; onChange(o); open = false },
+                    )
+                }
+                if (otherLabel != null) DropdownMenuItem(
+                    text = { Text(otherLabel, color = Accent, fontWeight = FontWeight.SemiBold) },
+                    onClick = { typing = true; if (value in options) onChange(null); open = false },
+                )
+                if (value != null) DropdownMenuItem(
+                    text = { Text("Clear", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { typing = false; onChange(null); open = false },
+                )
+            }
+        }
+        if (typing || isOther) Field("Type it in", value?.takeIf { it !in options }) { onChange(it) }
+    }
+}
+
+/** A list where each item sits in its own bordered row, so sentences never run together. */
+@Composable
+fun ItemList(items: List<String>, icon: ImageVector = Icons.Filled.Circle, tint: Color = Accent) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.forEach { t ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(icon, null, tint = tint, modifier = Modifier.padding(top = 4.dp).size(if (icon == Icons.Filled.Circle) 8.dp else 16.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(t, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
     }
 }

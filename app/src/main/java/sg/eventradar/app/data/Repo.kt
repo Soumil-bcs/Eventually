@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +63,8 @@ data class UserState(
     val mailLastCheckMs: Long = 0,
     val mailLastError: String? = null,
     val mailEventsFound: Int = 0,
+    /** Picks from the last daily notification that the user hasn't looked at yet (badge on For you). */
+    val forYouBadge: Int = 0,
 ) {
     val kept: Set<String> get() = interested + going
 }
@@ -93,12 +97,19 @@ object Repo {
     val mail: StateFlow<MailAccount?> = _mail
 
     @Volatile private var loaded = false
+    private lateinit var app: Context
+
+    private val _backup = MutableStateFlow<Backup.Config?>(null)
+    /** Where the encrypted copy of the user's data is kept, if they chose a folder. */
+    val backup: StateFlow<Backup.Config?> = _backup
 
     fun init(context: Context) {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
             dir = context.filesDir
+            app = context.applicationContext
+            _backup.value = Backup.config(dir)
             _engine.value = read("engine.json") ?: EngineState()
             _user.value = read("user.json") ?: UserState()
             _profile.value = SecureStore.read(File(dir, "profile.bin"))
@@ -109,13 +120,60 @@ object Repo {
                 st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } to st.events.mapValues { (_, e) -> sg.eventradar.core.Personal.match(e, p) }
             }.onEach { (el, m) -> _eligibility.value = el; _matches.value = m }
                 .launchIn(scope)
+            // Copy changes to the backup folder a few seconds after they happen.
+            scope.launch {
+                combine(_user, _profile) { u, p -> u to p }.collectLatest { (u, p) ->
+                    kotlinx.coroutines.delay(3_000)
+                    if (Backup.config(dir) != null) withContext(Dispatchers.IO) {
+                        Backup.write(app, u, p)
+                        _backup.value = Backup.config(dir)
+                    }
+                }
+            }
             loaded = true
         }
     }
 
     private inline fun <reified T> read(name: String): T? = runCatching {
         File(dir, name).takeIf { it.exists() }?.readText()?.let { json.decodeFromString<T>(it) }
-    }.onFailure { android.util.Log.w("EventRadar", "Could not read $name", it) }.getOrNull()
+    }.onFailure {
+        // Never silently throw data away: keep the unreadable file next to the new one.
+        android.util.Log.w("EventRadar", "Could not read $name", it)
+        runCatching { File(dir, name).copyTo(File(dir, "$name.unreadable"), overwrite = true) }
+    }.getOrNull()
+
+    suspend fun enableBackup(tree: android.net.Uri, password: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            Backup.enable(app, tree, password)
+            Backup.write(app, _user.value, _profile.value)
+            _backup.value = Backup.config(dir)
+            _backup.value?.lastError
+        }.getOrElse { it.message ?: "Couldn't use that folder" }
+    }
+
+    fun disableBackup() {
+        Backup.disable(app)
+        _backup.value = null
+    }
+
+    /** Restores details and saved events from a backup folder, then keeps backing up there. Returns an error, or null. */
+    suspend fun restoreBackup(tree: android.net.Uri, password: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val b = Backup.read(app, tree, password)
+            saveProfile(b.profile)
+            val cur = _user.value
+            updateUser {
+                b.user.copy(
+                    onboarded = true, baselineDone = cur.baselineDone, lastDigestMs = cur.lastDigestMs,
+                    mailLastUid = 0, mailLastCheckMs = 0, mailLastError = null, forYouBadge = 0,
+                )
+            }
+            Backup.enable(app, tree, password)
+            Backup.write(app, _user.value, _profile.value)
+            _backup.value = Backup.config(dir)
+            null
+        }.getOrElse { it.message ?: "Couldn't restore" }
+    }
 
     private inline fun <reified T> write(name: String, value: T) {
         val tmp = File(dir, "$name.tmp")
@@ -181,6 +239,8 @@ object Repo {
     /** Wipes everything the app has stored and destroys the encryption key. */
     fun deleteEverything() {
         synchronized(this) {
+            runCatching { Backup.disable(app, deleteFile = true) }
+            _backup.value = null
             dir.listFiles()?.forEach { it.deleteRecursively() }
             SecureStore.destroyKey()
             _mail.value = null
