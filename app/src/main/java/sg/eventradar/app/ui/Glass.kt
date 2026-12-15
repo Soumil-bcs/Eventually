@@ -33,7 +33,10 @@ val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 @Composable
 fun Modifier.glass(shape: Shape, fill: Color = MaterialTheme.colorScheme.surfaceContainer, alpha: Float = 0.62f, blur: Boolean = false): Modifier {
     val dark = LocalDark.current
-    val haze = LocalHaze.current
+    // Live blur redraws on every scroll frame; skip it when the phone is saving power.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val saving = remember { ctx.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true }
+    val haze = if (saving) null else LocalHaze.current
     val shine = Color.White.copy(alpha = if (dark) 0.08f else 0.45f)
     val edgeTop = Color.White.copy(alpha = if (dark) 0.22f else 0.95f)
     val edgeBottom = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)

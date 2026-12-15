@@ -66,8 +66,12 @@ class FeedCtx(
     val onHide: (Event) -> Unit = {},
     val onMarkGoing: (Event) -> Unit = {},
     val onSwiped: () -> Unit = {},
+    /** Worked out in the background: minutes from campus, and why to apply early. */
+    val travelMap: Map<String, Int> = emptyMap(),
+    val dontMiss: Map<String, String> = emptyMap(),
 ) {
-    fun travel(e: Event): String? = sg.eventradar.core.Travel.minutes(e, profile.university)?.let { "about $it minutes away" }
+    fun travelMin(e: Event): Int? = travelMap[e.id]
+    fun travel(e: Event): String? = travelMap[e.id]?.let { "about $it minutes away" }
     fun match(e: Event) = matches[e.id]?.score ?: e.score
     fun status(e: Event) = if (profile.isEmpty) null else eligibility[e.id]?.status
 
@@ -318,8 +322,8 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
 @Composable
 fun DontMissScreen(events: List<Event>, f: FeedCtx) {
     val now = System.currentTimeMillis()
-    val list = remember(events, f.user, f.profile, f.matches) {
-        events.filter { !isOver(it, now) && Repo.wanted(it, f.user, f.profile) && sg.eventradar.core.DontMiss.matches(it, now) }
+    val list = remember(events, f.user, f.profile, f.matches, f.dontMiss) {
+        events.filter { it.id in f.dontMiss && !isOver(it, now) && Repo.wanted(it, f.user, f.profile) }
             .sortedWith(compareByDescending<Event> { it.firstSeenMs }.thenByDescending { f.match(it) })
     }
     val groups = list.groupBy { e ->
@@ -342,7 +346,7 @@ fun DontMissScreen(events: List<Event>, f: FeedCtx) {
             groups.forEach { (title, items) ->
                 stickyHeader(key = "dm$title") { DayHeader(title, items.size, Icons.Filled.Radar) }
                 items(items, key = { "dm" + it.id }) { e ->
-                    Box(Modifier.animateItem()) { f.Card(e, showFound = true, note = sg.eventradar.core.DontMiss.reason(e, now)) }
+                    Box(Modifier.animateItem()) { f.Card(e, showFound = true, note = f.dontMiss[e.id]) }
                 }
             }
         }

@@ -48,7 +48,7 @@ data class FeedFilter(
             (topics.isEmpty() || e.topics.any { it in topics }) &&
             (!onlyFree || e.isFree == true) &&
             (!onlyNew || isNew(e, f.user)) &&
-            (!nearby || e.isOnline || (Travel.minutes(e, f.profile.university) ?: 999) <= 45) &&
+            (!nearby || e.isOnline || (f.travelMin(e) ?: 999) <= 45) &&
             (!onlyEligible || f.status(e) == sg.eventradar.core.EligibilityStatus.ELIGIBLE)
 }
 
@@ -65,7 +65,7 @@ fun sortEvents(list: List<Event>, sort: SortBy, f: FeedCtx): List<Event> = when 
     SortBy.DATE -> list.sortedWith(compareBy<Event> { it.startMs ?: Long.MAX_VALUE }.thenByDescending { f.match(it) })
     SortBy.MATCH -> list.sortedByDescending { f.match(it) }
     SortBy.NEWEST -> list.sortedWith(compareByDescending<Event> { it.firstSeenMs / 86_400_000L }.thenByDescending { f.match(it) })
-    SortBy.CLOSEST -> list.sortedWith(compareBy<Event> { if (it.isOnline) 0 else Travel.minutes(it, f.profile.university) ?: 999 }.thenBy { it.startMs ?: Long.MAX_VALUE })
+    SortBy.CLOSEST -> list.sortedWith(compareBy<Event> { if (it.isOnline) 0 else f.travelMin(it) ?: 999 }.thenBy { it.startMs ?: Long.MAX_VALUE })
     SortBy.DEADLINE -> list.sortedWith(compareBy<Event> { it.regDeadlineMs ?: it.startMs ?: Long.MAX_VALUE })
     SortBy.FREE -> list.sortedWith(compareByDescending<Event> { it.isFree == true }.thenBy { it.startMs ?: Long.MAX_VALUE })
 }

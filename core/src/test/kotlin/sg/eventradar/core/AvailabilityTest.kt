@@ -63,3 +63,38 @@ class DontMissTest {
         assertFalse(DontMiss.matches(ev("Careers in AI: talk by Google engineers", "Hiring interns."), now))
     }
 }
+
+class PersonalScoringTest {
+    private val now = 1_800_000_000_000L
+    private val cs = Profile(university = "Nanyang Technological University (NTU)", yearOfStudy = 1, course = "Computer Science",
+        interests = setOf(GainType.COMPETITION, GainType.HIRING, GainType.SKILLS), freeTimes = setOf(TimeSlot.WEEKDAY_EVENING))
+
+    private fun ev(title: String, desc: String, src: String = "meetup", startMs: Long = 1_800_400_000_000L, end: Long? = null) =
+        CareerScorer.score(Event(id = title, title = title, description = desc, url = "https://x/$title", startMs = startMs, endMs = end,
+            sources = listOf(SourceHit(src, src, "https://x", 0))))
+
+    @Test fun hikeIsNotACareerEvent() {
+        val e = ev("Forest & Mud: Dover -> Clementi", "Join us for a muddy trek through Dover Forest to Clementi Forest. Challenge yourself and meet our community of nature lovers! Prizes for the muddiest shoes.")
+        assertTrue(e.score < CareerScorer.MIN_SHOWN, "base ${e.score}")
+        assertTrue(Personal.match(e, cs).score < CareerScorer.MIN_SHOWN, "match ${Personal.match(e, cs)}")
+    }
+
+    @Test fun gardeningIsNotACareerEvent() {
+        val e = ev("Community gardening morning", "Green thumbs welcome! Learn to grow herbs with our friendly community. Workshop materials provided.")
+        assertTrue(Personal.match(e, cs).score < CareerScorer.MIN_SHOWN, "match ${Personal.match(e, cs)}")
+    }
+
+    @Test fun hackAndRollIsTopForCsStudent() {
+        // Saturday start, no end time, no description: as found on the watchlist page.
+        val e = ev("Hack&Roll 2027", "", src = "watchlist", startMs = 1_800_403_200_000L)
+        val m = Personal.match(e, cs)
+        assertTrue(m.score >= CareerScorer.TOP, "match $m")
+        val fromTelegram = ev("Hack&Roll 2027 registration open", "NUS Hackers' 24-hour hackathon for university students. Prizes and swag!", src = "tg-nushackers", startMs = 1_800_403_200_000L)
+        assertTrue(Personal.match(fromTelegram, cs).score >= CareerScorer.GOOD, "telegram ${Personal.match(fromTelegram, cs)}")
+    }
+
+    @Test fun randomForestTalkStillCounts() {
+        val e = ev("Random forests and gradient boosting: a hands-on machine learning workshop", "Bring your laptop. For students and developers.")
+        assertTrue(Personal.match(e, cs).score >= CareerScorer.GOOD, "match ${Personal.match(e, cs)}")
+    }
+}

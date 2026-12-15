@@ -82,9 +82,16 @@ object Personal {
     fun match(e: Event, p: Profile): Match {
         var s = e.score
         val why = mutableListOf<String>()
+        val flagship = e.sources.any { it.sourceId == "watchlist" }
+        val competition = e.gains.any { it.type == GainType.COMPETITION }
+        // Not a career event at all: your details can only lower it, never lift it into your feed.
+        if (e.score < CareerScorer.MIN_SHOWN && !flagship) {
+            return Match(e.score, listOf("Not a career event"))
+        }
         if (p.interests.isNotEmpty() && e.gains.isNotEmpty()) {
             val hit = e.gains.map { it.type }.filter { it in p.interests }
-            if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" } else { s -= 20; why += "Not a kind of event you chose" }
+            if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" }
+            else if (!flagship) { s -= 20; why += "Not a kind of event you chose" }
         }
         // Courses the app has no group for (e.g. a niche SUTD course): look for the course's own words in the event.
         courseWords(p).firstOrNull { w -> Regex("\\b" + Regex.escape(w) + "\\w*", RegexOption.IGNORE_CASE).containsMatchIn(e.title + " " + e.description.take(3000)) }
@@ -95,6 +102,7 @@ object Personal {
             val hiring = e.gains.any { it.type == GainType.HIRING }
             when {
                 hit.isNotEmpty() -> { s += 10; why += "Fits your field (${hit.first().lowercase()})" }
+                flagship -> {}
                 e.topics.isEmpty() && !hiring -> { s -= 25; why += "Not linked to your field" }
                 e.topics.isNotEmpty() -> { s -= 15; why += "Mostly for other fields" }
             }
@@ -103,13 +111,16 @@ object Personal {
             val slot = slotOf(e)
             if (slot != null && slot !in p.freeTimes) {
                 val multiDay = e.endMs != null && e.startMs != null && e.endMs - e.startMs > 20 * 3600_000L
-                if (!multiDay) { s -= 25; why += "${slot.label}: you said you're usually busy" }
+                // Hackathons and flagship events are worth rearranging your week for.
+                if (!multiDay && !competition && !flagship) { s -= 20; why += "${slot.label}: you said you're usually busy" }
             } else if (slot != null) why += "${slot.label}: you're free"
         }
         e.startMs?.let { start ->
             val day = Instant.ofEpochMilli(start).atZone(SGT).toLocalDate().toEpochDay()
             p.busyPeriods.firstOrNull { day in it.startDay..it.endDay }?.let { s -= 30; why += "During ${it.label}" }
         }
+        // Flagship events (Hack&Roll and the like) stay near the top unless they clash with exams.
+        if (flagship && why.none { it.startsWith("During") }) s = maxOf(s, CareerScorer.TOP + 8)
         return Match(s.coerceIn(0, 100), why)
     }
 }

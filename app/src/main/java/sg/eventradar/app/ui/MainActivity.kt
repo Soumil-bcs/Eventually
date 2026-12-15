@@ -121,6 +121,8 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     val eligibility by Repo.eligibility.collectAsState()
     val matches by Repo.matches.collectAsState()
     val mail by Repo.mail.collectAsState()
+    val travel by Repo.travel.collectAsState()
+    val dontMiss by Repo.dontMiss.collectAsState()
     var tab by rememberSaveable { mutableStateOf("discover") }
     var settingsPage by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var places by rememberSaveable { mutableStateOf(false) }
@@ -151,6 +153,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         onHide = { e -> Repo.updateUser { it.copy(hidden = it.hidden + e.id) } },
         onMarkGoing = { e -> Repo.updateUser { it.copy(going = it.going + e.id, interested = it.interested + e.id) } },
         onSwiped = { if (!user.swipeHintSeen) Repo.updateUser { it.copy(swipeHintSeen = true) } },
+        travelMap = travel, dontMiss = dontMiss,
     )
 
     BackHandler(enabled = tab == "settings" && settingsPage != null) { settingsPage = null }
@@ -160,9 +163,9 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     LaunchedEffect(tab, user.forYouBadge) { if (tab == "foryou" && user.forYouBadge > 0) Repo.updateUser { it.copy(forYouBadge = 0) } }
     val haze = remember { dev.chrisbanes.haze.HazeState() }
     // Badge: Don't miss events found in the last 3 days that haven't been opened yet.
-    val dontMissNew = remember(engine, user.opened, user.hidden) {
+    val dontMissNew = remember(engine, user.opened, user.hidden, dontMiss) {
         val now = System.currentTimeMillis()
-        events.count { now - it.firstSeenMs < 3 * 86_400_000L && it.id !in user.opened && Repo.wanted(it, user, profile) && sg.eventradar.core.DontMiss.matches(it, now) }
+        events.count { it.id in dontMiss && now - it.firstSeenMs < 3 * 86_400_000L && it.id !in user.opened && Repo.wanted(it, user, profile) }
     }
     CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
@@ -227,7 +230,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
                 DetailScreen(
                     e = d, user = user, match = matches[d.id], eligibility = eligibility[d.id],
                     hasProfile = !profile.isEmpty,
-                    travelMinutes = sg.eventradar.core.Travel.minutes(d, profile.university),
+                    travelMinutes = travel[d.id],
                     onBack = { setDetail(null) },
                     onToggleSaved = { toggleSaved(d.id) },
                     onToggleGoing = {
