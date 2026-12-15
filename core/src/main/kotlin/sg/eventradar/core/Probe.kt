@@ -61,4 +61,17 @@ fun main() {
     total.filter { e -> e.gains.any { it.type == GainType.COMPETITION } }.sortedBy { it.startMs }.forEach {
         println("  ${it.startMs?.let { ms -> Dates.format(ms, "d MMM yyyy") }} · ${it.title.take(70)} · ${it.sources.joinToString { s -> s.sourceId }}")
     }
+
+    // How a first-year NTU Computer Science student would see things.
+    val cs = Profile(university = "Nanyang Technological University (NTU)", yearOfStudy = 1, course = "Computer Science",
+        interests = setOf(GainType.COMPETITION, GainType.HIRING, GainType.SKILLS, GainType.INDUSTRY), freeTimes = setOf(TimeSlot.WEEKDAY_EVENING, TimeSlot.WEEKEND))
+    println("\n===== CS STUDENT: TOP 25 =====")
+    total.map { it to Personal.match(it, cs) }.sortedByDescending { it.second.score }.take(25).forEach { (e, m) ->
+        println("  [${m.score}] ${e.title.take(60)} · base ${e.score} · ${e.gains.joinToString { it.type.name }} · ${m.reasons.joinToString("; ")}")
+    }
+    println("\n===== CS STUDENT: CHECKS =====")
+    total.filter { Regex("forest|garden|hike|hack.?(&|n|and).?roll|mud", RegexOption.IGNORE_CASE).containsMatchIn(it.title) }.forEach { e ->
+        val m = Personal.match(e, cs)
+        println("  [${m.score}] ${e.title.take(60)} · base ${e.score} · ${e.gains.joinToString { it.type.name }} · topics ${e.topics} · ${m.reasons.joinToString("; ")} · dontMiss=${DontMiss.reason(e)}")
+    }
 }

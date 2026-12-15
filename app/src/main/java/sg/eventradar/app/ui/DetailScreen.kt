@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -235,10 +236,18 @@ fun DetailScreen(
                 eligibility.restrictions.forEach { r ->
                     Spacer(Modifier.height(8.dp))
                     val col = when (r.ok) { true -> goodColor(); false -> badColor(); null -> warnColor() }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh)
-                        .border(1.dp, col.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(10.dp)) {
-                        Text((when (r.ok) { true -> "✓ "; false -> "✗ "; null -> "? " }) + r.label, fontWeight = FontWeight.SemiBold, color = col)
-                        Hint("“${r.quote}”")
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surfaceContainerHigh)
+                        .border(1.dp, col.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.Top) {
+                        Icon(when (r.ok) { true -> Icons.Filled.CheckCircle; false -> Icons.Filled.Cancel; null -> Icons.AutoMirrored.Filled.Help },
+                            null, tint = col, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.label, fontWeight = FontWeight.Bold, color = c.onSurface)
+                            Text(when (r.ok) { true -> "You meet this"; false -> "You don't meet this"; null -> "Can't tell from your details: read the rule" },
+                                style = MaterialTheme.typography.bodySmall, color = col, fontWeight = FontWeight.SemiBold)
+                            Text("“${r.quote}”", style = MaterialTheme.typography.bodySmall.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                                color = c.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                 }
                 if (!hasProfile) TextButton(onClick = onEditProfile) { Text("Add your details", color = Accent, fontWeight = FontWeight.Bold) }

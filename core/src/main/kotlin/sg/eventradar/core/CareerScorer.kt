@@ -27,7 +27,8 @@ object CareerScorer {
             "personal branding", "ask me anything", "ama"),
         Rule(GainType.COMPETITION, 30, "A hackathon or competition looks strong on a résumé",
             "hackathons?", "hack ?days?", "hack(?:sprint|athon)", "datathon", "ideathon", "buildathon", "game ?jam", "ctf", "capture the flag",
-            "competitions?", "challenge", "pitch(?:ing)? (?:competition|night|day)", "case competition", "prize pool", "prizes?", "demo day"),
+            "competitions?", "(?:coding|case|innovation|data|ai|design|business|tech|pitch|startup|product|hackathon|security|cyber) challenges?",
+            "pitch(?:ing)? (?:competition|night|day)", "case competition", "prize pool", "demo day"),
         Rule(GainType.SKILLS, 22, "You build skills hands-on",
             "workshops?", "hands-on", "bootcamp", "masterclass", "tutorial", "codelab", "study jam", "build (?:with|session|night|day)",
             "training", "certification", "certificate", "course", "crash course", "live coding", "coding session", "learn to", "lab"),
@@ -43,7 +44,7 @@ object CareerScorer {
 
     private val topicRules = mapOf(
         "Artificial intelligence and machine learning" to Regex("\\b(ai|a\\.i\\.|artificial intelligence|machine learning|ml|llms?|genai|generative|gpt|claude|openai|agents?|agentic|deep learning|computer vision|nlp|rag)\\b", RegexOption.IGNORE_CASE),
-        "Software engineering" to Regex("\\b(software|developers?|devs?|engineering|coding|programming|python|javascript|typescript|react|kotlin|java|golang|rust|open source|github|api|web ?dev|mobile|app development|devops|backend|frontend|full ?stack)\\b", RegexOption.IGNORE_CASE),
+        "Software engineering" to Regex("\\b(software|developers?|devs?|engineering|coding|programming|hack(?:athon)?s?|hackers?|code|python|javascript|typescript|react|kotlin|java|golang|rust|open source|github|api|web ?dev|mobile|app development|devops|backend|frontend|full ?stack)\\b", RegexOption.IGNORE_CASE),
         "Data science and analytics" to Regex("\\b(data science|data engineering|analytics|data analyst|sql|big data|data)\\b", RegexOption.IGNORE_CASE),
         "Cloud computing" to Regex("\\b(cloud|aws|azure|gcp|google cloud|kubernetes|docker|serverless)\\b", RegexOption.IGNORE_CASE),
         "Cybersecurity" to Regex("\\b(cyber ?security|security|infosec|ctf|pentest\\w*|soc|blue team|red team)\\b", RegexOption.IGNORE_CASE),
@@ -57,7 +58,7 @@ object CareerScorer {
         "Public policy and government" to Regex("\\b(public policy|policy|government|public service|civil service|govtech|ministry|diplomac\\w*|international relations)\\b", RegexOption.IGNORE_CASE),
         "Healthcare and life sciences" to Regex("\\b(healthcare|health ?tech|medtech|biotech|life sciences|pharma\\w*|clinical|medical|biomedical)\\b", RegexOption.IGNORE_CASE),
         "Engineering and hardware" to Regex("\\b(hardware|robotics|electronics|semiconductors?|embedded|iot|mechanical|civil engineering|manufacturing|aerospace|drones?)\\b", RegexOption.IGNORE_CASE),
-        "Sustainability and energy" to Regex("\\b(sustainab\\w*|climate|esg|clean ?tech|renewable|energy|carbon|green)\\b", RegexOption.IGNORE_CASE),
+        "Sustainability and energy" to Regex("\\b(sustainab\\w*|climate (?:tech|change|action|finance|policy)|esg|clean ?tech|renewables?|energy (?:sector|transition|industry|tech\\w*|storage|efficiency)|carbon (?:markets?|capture|accounting|credits?)|green (?:tech\\w*|finance|economy|jobs|buildings?))\\b", RegexOption.IGNORE_CASE),
         "Media, arts and humanities" to Regex("\\b(journalism|media|film|publishing|writing|humanities|history|philosophy|literature|museum|arts? (?:management|industry)|creative industr\\w*)\\b", RegexOption.IGNORE_CASE),
         "Education and social impact" to Regex("\\b(education|edtech|teaching|social impact|non-?profit|ngo|social enterprise|volunteer\\w*|community development)\\b", RegexOption.IGNORE_CASE),
     )
@@ -67,10 +68,27 @@ object CareerScorer {
     /** Leisure events: heavily penalised unless they also have a strong career signal. */
     private val leisureRegex = Regex(
         "\\b(party|parties|concert|gig|yoga|pilates|meditation|wine|whisky|whiskey|beer|cocktails?|brunch|dating|singles|speed dating|karaoke|" +
-            "run club|running club|hike|hiking|zumba|dance|clubbing|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
+            "run club|running club|hike|hikes|hiking|hikers?|trek|trekking|forest (?:walk|trail|hike|bathing|trek)s?|mud|muddy|nature walks?|nature lovers?|" +
+            "gardening|gardeners?|green thumbs?|herbs|botanic\\w*|birdwatch\\w*|kayak\\w*|camping|picnics?|island hopping|" +
+            "zumba|dance|clubbing|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
             "kids|children|toddlers?|family day|parenting|bazaar|flea market|countdown|christmas party|movie night|board games?|" +
             "mahjong|mums?|moms?|mothers?|mummies|mummy|mommy|new parents|parents|babies|baby|pregnan\\w*|maternity|choir|singing|sing|sing-?along|retirees|seniors? club|knitting|crochet|cooking class|baking|" +
             "mahjong|wellness retreat|sound bath|breathwork|fitness|bootcamp workout|marathon|cycling|religious|worship|church|prayer)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Words that tie an event to work, study or industry. An event with none of them (a hike, a gardening
+     * day) can't be a career event, whatever else it happens to mention.
+     */
+    private val professionalRegex = Regex(
+        "\\b(careers?|jobs?|intern\\w*|hiring|recruit\\w*|industry|professionals?|professional development|startups?|founders?|entrepreneur\\w*|" +
+            "tech|technology|technologies|software|developers?|engineer\\w*|coding|code|programming|hack\\w*|data|analytics|ai|a\\.i\\.|" +
+            "artificial intelligence|machine learning|llms?|product|business|finance|fintech|banking|consult\\w*|marketing|ux|ui|cloud|" +
+            "cyber\\w*|security|research|science|policy|investors?|venture|resumes?|résumés?|cv|linkedin|portfolio|leadership|compan(?:y|ies)|" +
+            "employers?|corporate|blockchain|web3|robotics|innovation|digital|devops|open source|github|api|workshop|bootcamp|conference|summit|" +
+            "panel|webinar|seminar|talk by|speakers?|mentor\\w*|accounting|audit|legal|law firm|consulting|strategy|economics|healthcare|biotech|" +
+            "medtech|design thinking|figma|journalism|publishing|media industry|competition|case competition|pitch)\\b",
         RegexOption.IGNORE_CASE,
     )
 
@@ -111,6 +129,8 @@ object CareerScorer {
         e.guestCount?.let { if (it >= 100) score += 4 else if (it >= 40) score += 2 }
 
         var final = score.coerceIn(0, 100)
+        // No link to work or industry at all: never shown as a career event.
+        if (!professionalRegex.containsMatchIn(text)) final = minOf(final, MIN_SHOWN - 1)
         // Flagship events on the hand-picked watchlist (Hack&Roll, HackoMania...) are always worth a look.
         if (e.sources.any { it.sourceId == "watchlist" }) final = maxOf(final, TOP + 8)
         return e.copy(score = final, gains = gains.sortedBy { it.type.ordinal }, topics = topics, forStudents = forStudents, prep = prep(e, gains))

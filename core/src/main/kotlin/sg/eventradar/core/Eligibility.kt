@@ -141,9 +141,17 @@ object EligibilityChecker {
 
     fun check(e: Event, p: Profile, nowYear: Int = java.time.LocalDate.now(SGT).year): EligibilityResult {
         val text = (e.title + ".\n" + e.description).replace(Regex("\\s+"), " ")
-        val sentences = text.split(Regex("(?<=[.!?])\\s+|\\s+[•·|]\\s+")).filter { it.isNotBlank() }
+        val sentences = text.split(Regex("(?<=[.!?])\\s+|\\s*\\n+\\s*|\\s+[•·|]\\s+")).filter { it.isNotBlank() }
         val out = mutableListOf<Restriction>()
-        fun quote(s: String) = s.trim().take(160)
+        /** A short, readable quote: whitespace tidied, cut around the words that matter, with "…" where it was cut. */
+        fun quote(s: String, around: Regex? = null): String {
+            val t = s.replace(Regex("\\s+"), " ").trim()
+            if (t.length <= 160) return t
+            val at = around?.find(t)?.range?.first ?: 0
+            val from = (at - 60).coerceAtLeast(0)
+            val to = (from + 160).coerceAtMost(t.length)
+            return (if (from > 0) "…" else "") + t.substring(from, to).trim() + (if (to < t.length) "…" else "")
+        }
 
         // University
         for (s in sentences) {
@@ -231,8 +239,8 @@ object EligibilityChecker {
             out += Restriction("${f.replaceFirstChar { it.uppercase() }} students", quote(s), if (ok == true) true else null)
         }
         // Invitation / members
-        sentences.firstOrNull { inviteOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Invite or members only", quote(s), null) }
-        sentences.firstOrNull { alumniOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Alumni only", quote(s), false) }
+        sentences.firstOrNull { inviteOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Invite or members only", quote(s, inviteOnly), null) }
+        sentences.firstOrNull { alumniOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Alumni only", quote(s, alumniOnly), false) }
         if (e.registration == RegStatus.APPROVAL_REQUIRED) out += Restriction("Host approves each guest", "The organiser approves each registration", null)
 
         val status = when {

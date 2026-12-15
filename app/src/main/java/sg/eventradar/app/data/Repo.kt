@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -121,6 +122,19 @@ object Repo {
     val matches: StateFlow<Map<String, sg.eventradar.core.Personal.Match>> = _matches
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private class Derived(
+        val eligibility: Map<String, EligibilityResult>,
+        val matches: Map<String, sg.eventradar.core.Personal.Match>,
+        val dontMiss: Map<String, String>,
+        val travel: Map<String, Int>,
+    )
+    private val _dontMiss = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Event id -> why to apply early, for events in Don't miss. */
+    val dontMiss: StateFlow<Map<String, String>> = _dontMiss
+    private val _travel = MutableStateFlow<Map<String, Int>>(emptyMap())
+    /** Event id -> minutes from the user's campus. */
+    val travel: StateFlow<Map<String, Int>> = _travel
+
     private val _mail = MutableStateFlow<MailAccount?>(null)
     /** Login for the forwarding-only inbox; encrypted on the phone. */
     val mail: StateFlow<MailAccount?> = _mail
@@ -152,9 +166,17 @@ object Repo {
                 ?.let { runCatching { json.decodeFromString<Profile>(it) }.getOrNull() } ?: Profile()
             _mail.value = SecureStore.read(File(dir, "mail.bin"))?.let { runCatching { json.decodeFromString<MailAccount>(it) }.getOrNull() }
             // Keep eligibility verdicts up to date whenever events or the profile change.
+            // Heavy text checks run once per change, off the main thread; screens only read the results.
             combine(_engine, _profile) { st, p ->
-                st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) } to st.events.mapValues { (_, e) -> sg.eventradar.core.Personal.match(e, p) }
-            }.onEach { (el, m) -> _eligibility.value = el; _matches.value = m }
+                val now = System.currentTimeMillis()
+                Derived(
+                    st.events.mapValues { (_, e) -> EligibilityChecker.check(e, p) },
+                    st.events.mapValues { (_, e) -> sg.eventradar.core.Personal.match(e, p) },
+                    st.events.values.mapNotNull { e -> sg.eventradar.core.DontMiss.reason(e, now)?.let { e.id to it } }.toMap(),
+                    st.events.values.mapNotNull { e -> sg.eventradar.core.Travel.minutes(e, p.university)?.let { e.id to it } }.toMap(),
+                )
+            }.onEach { d -> _eligibility.value = d.eligibility; _matches.value = d.matches; _dontMiss.value = d.dontMiss; _travel.value = d.travel }
+                .flowOn(Dispatchers.Default)
                 .launchIn(scope)
             // Copy changes to the backup folder a few seconds after they happen.
             scope.launch {
@@ -308,8 +330,14 @@ object Repo {
     /** Would the user want this event: not hidden, a good enough personal match, and open to them unless they chose to see everything. */
     fun wanted(e: sg.eventradar.core.Event, u: UserState = _user.value, p: Profile = _profile.value): Boolean {
         if (e.id in u.hidden) return false
-        if (sg.eventradar.core.Personal.match(e, p).score < u.alertMinScore) return false
-        if (!u.showIneligible && !p.isEmpty && EligibilityChecker.check(e, p).status == sg.eventradar.core.EligibilityStatus.NOT_ELIGIBLE) return false
+        // Use the results worked out in the background when they're for the current profile.
+        val cached = p === _profile.value
+        val score = (if (cached) _matches.value[e.id] else null) ?: sg.eventradar.core.Personal.match(e, p)
+        if (score.score < u.alertMinScore) return false
+        if (!u.showIneligible && !p.isEmpty) {
+            val el = (if (cached) _eligibility.value[e.id] else null) ?: EligibilityChecker.check(e, p)
+            if (el.status == sg.eventradar.core.EligibilityStatus.NOT_ELIGIBLE) return false
+        }
         if (!u.showFull && !sg.eventradar.core.Availability.canBook(e)) return false
         return true
     }
