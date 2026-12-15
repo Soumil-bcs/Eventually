@@ -31,6 +31,14 @@ import java.io.File
 @Serializable
 enum class ThemeMode(val label: String) { SYSTEM("Same as my phone"), LIGHT("Light"), DARK("Dark"), AMOLED("Pure black") }
 
+/** How often Eventually checks in the background: a trade-off between speed and battery or data. */
+@Serializable
+enum class CheckMode(val minutes: Long, val thrift: Int, val label: String, val about: String) {
+    FAST(15, 1, "As fast as possible", "Every 15 minutes. Uses the most battery and data."),
+    BALANCED(30, 2, "Balanced", "Every 30 minutes, with fewer page reads. Recommended."),
+    SAVER(120, 6, "Battery saver", "Every 2 hours. Best for older phones or small data plans."),
+}
+
 /** How the user hears about newly found events. */
 @Serializable
 enum class NewAlertMode { DAILY, EACH, NONE }
@@ -77,6 +85,15 @@ data class UserState(
     /** Show events that are fully booked or closed in Discover and For you. */
     val showFull: Boolean = false,
     val swipeHintSeen: Boolean = false,
+    /** Instant alert when an important, limited-place event appears (Don't miss). */
+    val dontMissAlerts: Boolean = true,
+    val checkMode: CheckMode = CheckMode.BALANCED,
+    /** Put events marked Going into the phone's calendar automatically. */
+    val autoCalendar: Boolean = false,
+    /** Event id -> id of the entry Eventually added to the phone's calendar. */
+    val calendarIds: Map<String, Long> = emptyMap(),
+    val permsBannerDismissedMs: Long = 0,
+    val discoverSort: String = "DATE",
 ) {
     val kept: Set<String> get() = interested + going
 }
@@ -85,7 +102,7 @@ object Repo {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
     private lateinit var dir: File
     private val runLock = Mutex()
-    private val engine = RadarEngine(OkHttpFetcher(), log = { android.util.Log.i("EventRadar", it) })
+    private lateinit var engine: RadarEngine
 
     private val _engine = MutableStateFlow(EngineState())
     val engineState: StateFlow<EngineState> = _engine
@@ -121,6 +138,13 @@ object Repo {
             if (loaded) return
             dir = context.filesDir
             app = context.applicationContext
+            // A small disk cache lets servers answer "not changed" instead of sending whole pages again.
+            val client = okhttp3.OkHttpClient.Builder()
+                .cache(okhttp3.Cache(File(context.cacheDir, "http"), 8L * 1024 * 1024))
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            engine = RadarEngine(OkHttpFetcher(client), threads = 4, log = { android.util.Log.i("EventRadar", it) })
             _backup.value = Backup.config(dir)
             _engine.value = read("engine.json") ?: EngineState()
             _user.value = read("user.json") ?: UserState()
@@ -297,6 +321,16 @@ object Repo {
         return u.alertRules.accepts(e, elig, sg.eventradar.core.Travel.minutes(e, p.university))
     }
 
+    /** Less fetching on mobile data and in battery saver, on top of the chosen check mode. */
+    private fun thrift(context: Context): Int {
+        var t = _user.value.checkMode.thrift
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+        if (cm?.isActiveNetworkMetered == true) t *= 2
+        val pm = context.getSystemService(android.os.PowerManager::class.java)
+        if (pm?.isPowerSaveMode == true) t *= 2
+        return t.coerceAtMost(8)
+    }
+
     fun updateUser(change: (UserState) -> UserState) {
         _user.update(change)
         synchronized(this) { write("user.json", _user.value) }
@@ -308,7 +342,7 @@ object Repo {
         if (!runLock.tryLock()) return@withContext 0 // a refresh is already running
         try {
             _refreshing.value = true
-            val result = engine.run(_engine.value, sources(), force = force, keepIds = _user.value.kept)
+            val result = engine.run(_engine.value, sources(), force = force, keepIds = _user.value.kept, thrift = if (force) 1 else thrift(context))
             _engine.value = result.state
             val fromMail = checkMail()
             synchronized(this@Repo) { write("engine.json", _engine.value) }

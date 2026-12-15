@@ -89,7 +89,8 @@ fun untilLabel(ms: Long): String {
         days == 1L -> "Tomorrow"
         days < 14 -> "In $days days"
         days < 60 -> "In ${days / 7} weeks"
-        else -> "In ${days / 30} months"
+        days < 365 -> if (days / 30 == 1L) "In 1 month" else "In ${days / 30} months"
+        else -> "Next year"
     }
 }
 
@@ -193,6 +194,20 @@ fun share(context: Context, e: Event) {
 // ------------------------------------------------------------------ Morphe-style building blocks
 
 val CardShape = RoundedCornerShape(22.dp)
+
+/** True inside lists that already keep clear of the status bar (so sticky headers never slide under the clock). */
+val LocalInsetHandled = staticCompositionLocalOf { false }
+
+/**
+ * A scrolling page that stops below the status bar, so headers that stick to the top sit under the
+ * phone's clock and icons, not behind them, at any display size.
+ */
+@Composable
+fun BelowStatusBar(content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().statusBarsPadding()) {
+        CompositionLocalProvider(LocalInsetHandled provides true) { content() }
+    }
+}
 private val Pill = RoundedCornerShape(50)
 
 /** Rounded, outlined card. */
@@ -258,7 +273,7 @@ fun CircleProgress(modifier: Modifier = Modifier) {
 @Composable
 fun TopBar(title: String, subtitle: String? = null, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().then(if (LocalInsetHandled.current) Modifier else Modifier.statusBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
@@ -489,7 +504,13 @@ fun Collapsible(
             }
             Icon(Icons.Filled.ExpandMore, if (open) "Close" else "Open", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.rotate(turn))
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(
+            open,
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f)) +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)),
+            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 500f)) +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+        ) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), content = content)
         }
     }
@@ -551,36 +572,37 @@ fun MatchRing(score: Int, size: Dp = 46.dp) {
 }
 
 /**
- * The event's own date, drawn as a little desk-calendar page (month band, day, weekday) with
- * "Today" / "In 5 days" underneath, so it reads as "when it happens", never "when it was found".
+ * When the event happens. The countdown ("In 12 days") is the headline, in the coloured band at the
+ * top, with the date under it, so it can't be mistaken for the day the event was found.
  */
 @Composable
 fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val page = RoundedCornerShape(12.dp)
-    Column(modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box {
-            Column(
-                Modifier.padding(top = 3.dp).fillMaxWidth().clip(page).background(c.surfaceContainerHighest).border(1.dp, c.outline, page),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.fillMaxWidth().background(Accent).padding(top = 5.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
-                    Text(if (ms == null) "DATE" else Dates.format(ms, "MMM").uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
-                }
-                if (ms == null) {
-                    Icon(Icons.Filled.EventNote, null, tint = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp).size(22.dp))
-                } else {
-                    Text(Dates.format(ms, "d"), color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(top = 1.dp))
-                    Text(Dates.format(ms, "EEE"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
-                }
-            }
-            // Two binder rings, like a calendar on a desk.
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                repeat(2) { Box(Modifier.size(width = 4.dp, height = 8.dp).clip(RoundedCornerShape(2.dp)).background(c.onSurfaceVariant)) }
-            }
+    val days = ms?.let { ChronoUnit.DAYS.between(LocalDate.now(SGT), Instant.ofEpochMilli(it).atZone(SGT).toLocalDate()) }
+    val band = when {
+        days == null -> c.onSurfaceVariant
+        days <= 1 -> goodColor()
+        else -> Accent
+    }
+    Column(
+        modifier.width(62.dp).clip(page).background(c.surfaceContainerHighest).border(1.dp, band.copy(alpha = 0.6f), page),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().background(band).padding(horizontal = 3.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            Text(
+                if (ms == null) "DATE NOT SET" else untilLabel(ms).uppercase(),
+                color = if (LocalDark.current && band == goodColor()) Color.Black else Color.White,
+                fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
-        Text(if (ms == null) "Not set" else untilLabel(ms), color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1,
-            modifier = Modifier.padding(top = 3.dp))
+        if (ms == null) {
+            Icon(Icons.Filled.EventNote, null, tint = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp).size(22.dp))
+        } else {
+            Text(Dates.format(ms, "d"), color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(Dates.format(ms, "MMM"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, modifier = Modifier.padding(bottom = 5.dp))
+        }
     }
 }
 
@@ -629,6 +651,8 @@ fun EventCard(
     onClick: () -> Unit,
     onToggleSave: () -> Unit,
     travel: String? = null,
+    showFound: Boolean = false,
+    note: String? = null,
 ) {
     val c = MaterialTheme.colorScheme
     MCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), onClick = onClick, padding = 12.dp) {
@@ -638,7 +662,7 @@ fun EventCard(
             Column(Modifier.weight(1f)) {
                 Text(e.title, style = MaterialTheme.typography.titleMedium, color = c.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
-                    if (e.startMs != null) timeRange(e) else null,
+                    if (e.startMs != null) Dates.format(e.startMs!!, "EEE d MMM") + (if (e.allDay) "" else ", " + Dates.format(e.startMs!!, "h:mm a")) else null,
                     e.venueName ?: if (e.isOnline) "Online" else null,
                     travel,
                     if (e.isFree == true) "Free" else e.priceText,
@@ -647,7 +671,7 @@ fun EventCard(
                     modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(7.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = 1) {
-                    if (isNew && e.firstSeenMs > 0) FoundTag(e.firstSeenMs, fresh = true)
+                    if ((isNew || showFound) && e.firstSeenMs > 0) FoundTag(e.firstSeenMs, fresh = isNew)
                     if (eligibility == EligibilityStatus.NOT_ELIGIBLE || eligibility == EligibilityStatus.CHECK) Tag(eligibility.label(), eligibility.color(), eligibility.icon())
                     when (e.registration) {
                         RegStatus.NOT_YET_OPEN, RegStatus.WAITLIST, RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED, RegStatus.NEAR_CAPACITY ->
@@ -655,6 +679,11 @@ fun EventCard(
                         else -> {}
                     }
                     e.gains.sortedBy { it.type.ordinal }.take(2).forEach { GainBadge(it.type) }
+                }
+                if (note != null) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Bolt, null, tint = Accent, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(note, color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -700,7 +729,7 @@ fun Legend() {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text("When the event happens", fontWeight = FontWeight.Bold, color = c.onSurface)
-                    Hint("The calendar page is always the event's own date.")
+                    Hint("A countdown to the event, with its date underneath.")
                 }
             }
         }

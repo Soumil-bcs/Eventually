@@ -30,6 +30,8 @@ class RadarEngine(
         val registrationChanged: List<Pair<RegStatus, Event>> = emptyList(),
     )
 
+    @Volatile private var thriftNow = 1
+
     private class SourceOutput(
         val source: SourceConfig,
         val events: List<Event> = emptyList(),
@@ -63,8 +65,11 @@ class RadarEngine(
         now: Long = System.currentTimeMillis(),
         force: Boolean = false,
         keepIds: Set<String> = emptySet(),
+        /** Scales every source's interval and the extra page reads (higher = less data and battery). */
+        thrift: Int = 1,
     ): RunResult {
-        val due = sources.filter { it.enabled && (force || now - (prev.statuses[it.id]?.lastRunMs ?: 0) >= it.everyMinutes * 60_000L - 60_000L) }
+        thriftNow = thrift.coerceIn(1, 8)
+        val due = sources.filter { it.enabled && (force || now - (prev.statuses[it.id]?.lastRunMs ?: 0) >= it.everyMinutes * thrift * 60_000L - 60_000L) }
         log("Running ${due.size} of ${sources.size} sources")
         val pool = Executors.newFixedThreadPool(threads)
         val outputs = try {
@@ -106,13 +111,13 @@ class RadarEngine(
         // Fill in full descriptions for new Luma events (the listing API leaves them out), and re-read the
         // booking status of saved and good upcoming events so full events stop being recommended.
         val needDetails = events.values.filter { it.lumaEventId != null && !it.detailsFetched && it.description.isBlank() }
-            .sortedByDescending { if (it.id in newIds) 1 else 0 }.take(LUMA_DETAILS_PER_RUN)
+            .sortedByDescending { if (it.id in newIds) 1 else 0 }.take(LUMA_DETAILS_PER_RUN / thrift.coerceAtLeast(1))
         val recheck = events.values.filter { e ->
             e.lumaEventId != null && e !in needDetails && !isOver(e, now) &&
                 (e.id in keepIds || e.score >= CareerScorer.GOOD) &&
                 (e.startMs ?: Long.MAX_VALUE) - now < 45 * DAY &&
-                now - e.availabilityCheckedMs >= AVAILABILITY_RECHECK_MS
-        }.sortedWith(compareByDescending<Event> { it.id in keepIds }.thenBy { it.startMs ?: Long.MAX_VALUE }).take(AVAILABILITY_PER_RUN)
+                now - e.availabilityCheckedMs >= AVAILABILITY_RECHECK_MS * thrift
+        }.sortedWith(compareByDescending<Event> { it.id in keepIds }.thenBy { it.startMs ?: Long.MAX_VALUE }).take(AVAILABILITY_PER_RUN / thrift.coerceAtLeast(1))
         val toRead = needDetails + recheck
         if (toRead.isNotEmpty()) {
             val pool2 = Executors.newFixedThreadPool(threads)
@@ -380,9 +385,9 @@ class RadarEngine(
 
     private fun lumaFollowed(s: SourceConfig, st: EngineState, now: Long): SourceOutput {
         val due = st.followedCalendars.keys
-            .filter { now - (st.calendarLastFetchMs[it] ?: 0) >= CALENDAR_REFETCH_MS }
+            .filter { now - (st.calendarLastFetchMs[it] ?: 0) >= CALENDAR_REFETCH_MS * thriftNow }
             .sortedBy { st.calendarLastFetchMs[it] ?: 0 }
-            .take(CALENDARS_PER_RUN)
+            .take(CALENDARS_PER_RUN / thriftNow)
         val events = mutableListOf<Event>()
         val fetched = mutableListOf<String>()
         var lastErr: String? = null

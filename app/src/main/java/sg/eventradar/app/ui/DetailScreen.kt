@@ -114,6 +114,17 @@ fun DetailScreen(
 
         // Register + actions
         Column(Modifier.padding(horizontal = 16.dp)) {
+            sg.eventradar.core.DontMiss.reason(e)?.let { why ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Accent.copy(alpha = 0.12f))
+                    .border(1.dp, Accent.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Bolt, null, tint = Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Apply early", fontWeight = FontWeight.Bold, color = Accent)
+                        Hint(why)
+                    }
+                }
+            }
             val seats = sg.eventradar.core.Availability.seats(e)
             if (seats == sg.eventradar.core.Availability.Seats.FULL || seats == sg.eventradar.core.Availability.Seats.WAITLIST) {
                 val col = if (seats == sg.eventradar.core.Availability.Seats.FULL) badColor() else warnColor()
@@ -143,7 +154,26 @@ fun DetailScreen(
             Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                 Action(if (saved) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Save", saved, onToggleSaved)
                 Action(if (going) Icons.Filled.CheckCircle else Icons.Filled.CheckCircleOutline, "Going", going, onToggleGoing)
-                Action(Icons.Filled.CalendarMonth, "Calendar", false) { addToCalendar(ctx, e) }
+                val inCal = e.id in user.calendarIds
+                var calNote by remember(e.id) { mutableStateOf<String?>(null) }
+                val askCal = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
+                ) { granted ->
+                    if (granted.values.all { it }) { if (sg.eventradar.app.data.PhoneCalendar.toggle(ctx, e)) calNote = "Added to your calendar" }
+                    else addToCalendar(ctx, e)
+                }
+                Action(if (inCal) Icons.Filled.EventAvailable else Icons.Filled.CalendarMonth, if (inCal) "In calendar" else "Calendar", inCal) {
+                    when {
+                        e.startMs == null -> addToCalendar(ctx, e)
+                        sg.eventradar.app.data.PhoneCalendar.allowed(ctx) -> {
+                            val added = sg.eventradar.app.data.PhoneCalendar.toggle(ctx, e)
+                            calNote = if (added) "Added to your calendar" else if (inCal) "Removed from your calendar" else null
+                            if (!added && !inCal) addToCalendar(ctx, e)
+                        }
+                        else -> askCal.launch(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR))
+                    }
+                }
+                calNote?.let { msg -> LaunchedEffect(msg) { android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show(); calNote = null } }
                 Action(Icons.Filled.VisibilityOff, "Hide", false) { onHide(); onBack() }
             }
         }
