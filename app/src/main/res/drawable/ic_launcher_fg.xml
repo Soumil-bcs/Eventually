@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Eventually: a calendar page with a rising path that ends in a spark. -->
+<!-- Eventually: a calendar page with a rising path of events. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group android:rotation="-8" android:pivotX="54" android:pivotY="56">
@@ -14,8 +14,6 @@
         <path android:fillColor="#1F7BE0" android:pathData="M40,73 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
         <path android:fillColor="#FFFFFF" android:strokeColor="#1F7BE0" android:strokeWidth="2"
             android:pathData="M53,63 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+        <path android:fillColor="#1F7BE0" android:pathData="M67,53 m-3.6,0 a3.6,3.6 0 1,0 7.2,0 a3.6,3.6 0 1,0 -7.2,0" />
     </group>
-    <path android:fillColor="#FFD447" android:strokeColor="#0B2A5B" android:strokeWidth="1.4" android:strokeLineJoin="round"
-        android:pathData="M73,40 C74,46 76,48 82,49 C76,50 74,52 73,58 C72,52 70,50 64,49 C70,48 72,46 73,40 Z" />
-    <path android:fillColor="#FFD447" android:pathData="M83,37 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
 </vector>
