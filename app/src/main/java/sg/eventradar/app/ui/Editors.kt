@@ -50,13 +50,13 @@ private val SUBJECTS = listOf(
 )
 
 fun GainType.explain(): String = when (this) {
-    GainType.HIRING -> "Career fairs, company recruiting nights, internship talks"
-    GainType.MENTORSHIP -> "Mentors, resume reviews, career advice"
+    GainType.HIRING -> "Career fairs, company recruiting nights and internship talks"
+    GainType.MENTORSHIP -> "Mentors, résumé reviews and career advice"
     GainType.COMPETITION -> "Hackathons, case and coding competitions"
     GainType.SKILLS -> "Hands-on workshops and bootcamps"
     GainType.INDUSTRY -> "Talks by engineers and companies"
     GainType.NETWORKING -> "Meetups to meet people in the industry"
-    GainType.CREDITS -> "Free cloud or AI credits, swag and perks"
+    GainType.CREDITS -> "Free cloud or artificial intelligence credits, merchandise and perks"
 }
 
 @Composable
@@ -86,7 +86,7 @@ fun StudiesEditor(p: Profile, onChange: (Profile) -> Unit) {
         }
         var kind by remember { mutableStateOf<String?>(null) }
         Dropdown(
-            if (p.extraProgrammes.isEmpty()) "Do you have one?" else "Add another",
+            if (p.extraProgrammes.isEmpty()) "Add one" else "Add another",
             if (none) NOT_APPLICABLE else kind,
             listOf(NOT_APPLICABLE) + PROGRAMME_KINDS,
         ) {
@@ -128,7 +128,7 @@ fun AboutYouEditor(p: Profile, onChange: (Profile) -> Unit) {
 @Composable
 fun InterestsEditor(p: Profile, onChange: (Profile) -> Unit) {
     Column {
-        Hint("Pick any, or none for everything.")
+        Hint("Choose any, or none to see every kind.")
         Spacer(Modifier.height(8.dp))
         MCard(padding = 0.dp) {
             GainType.entries.forEachIndexed { i, g ->
@@ -152,15 +152,15 @@ fun InterestsEditor(p: Profile, onChange: (Profile) -> Unit) {
 fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     Column {
-        Hint("Leave all off if you're flexible.")
+        Hint("Leave them all off if you're flexible.")
         Spacer(Modifier.height(8.dp))
         MCard(padding = 0.dp) {
             TimeSlot.entries.forEachIndexed { i, t ->
                 if (i > 0) RowDivider()
                 val on = t in p.freeTimes
                 val sub = when (t) {
-                    TimeSlot.WEEKDAY_DAY -> "Mon to Fri, before 5 PM"
-                    TimeSlot.WEEKDAY_EVENING -> "Mon to Fri, from 5 PM"
+                    TimeSlot.WEEKDAY_DAY -> "Monday to Friday, before 5 PM"
+                    TimeSlot.WEEKDAY_EVENING -> "Monday to Friday, from 5 PM"
                     TimeSlot.WEEKEND -> "Saturday and Sunday"
                 }
                 val icon = when (t) {
@@ -172,7 +172,7 @@ fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
             }
         }
         Label("Exam weeks and other busy dates")
-        Hint("No picks on these dates.")
+        Hint("You won't get picks on these dates.")
         p.busyPeriods.forEachIndexed { i, b ->
             MCard(Modifier.padding(top = 8.dp), padding = 0.dp) {
                 SettingRow(Icons.Filled.EventBusy, b.label, periodText(b), tint = warnColor(), trailing = {
@@ -205,7 +205,7 @@ fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
             Field("Name", label, Modifier.padding(horizontal = 16.dp)) { label = it ?: "" }
             DateRangePicker(
                     state = state, modifier = Modifier.weight(1f),
-                    title = { Text("Pick the first and last day", Modifier.padding(start = 24.dp, top = 12.dp), fontSize = 14.sp) },
+                    title = { Text("Choose the first and last day", Modifier.padding(start = 24.dp, top = 12.dp), fontSize = 14.sp) },
                     colors = DatePickerDefaults.colors(
                         selectedDayContainerColor = Accent, todayDateBorderColor = Accent, todayContentColor = Accent,
                         dayInSelectionRangeContainerColor = Accent.copy(alpha = 0.2f),

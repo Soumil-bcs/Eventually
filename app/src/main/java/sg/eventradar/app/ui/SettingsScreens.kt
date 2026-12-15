@@ -39,8 +39,10 @@ import sg.eventradar.app.data.MailAccount
 import sg.eventradar.app.data.Repo
 import sg.eventradar.app.data.ThemeMode
 import sg.eventradar.app.data.UserState
+import sg.eventradar.app.data.NewAlertMode
 import sg.eventradar.app.work.RefreshWorker
 import sg.eventradar.core.CareerScorer
+import sg.eventradar.core.GainType
 import sg.eventradar.core.EngineState
 import sg.eventradar.core.Profile
 import sg.eventradar.core.SourceConfig
@@ -50,7 +52,7 @@ const val GMAIL_FILTER = "from:(luma.com OR lu.ma OR eventbrite OR meetup.com OR
 
 enum class SettingsPage(val title: String) {
     APPEARANCE("Appearance"), NOTIFICATIONS("Notifications"), DETAILS("Your details"), LOOKING("What you're looking for"),
-    SIGNUP("Sign-up details"), EMAIL("Event emails"), SOURCES("Sources"), PRIVACY("Privacy and data"), HELP("Help"),
+    EMAIL("Event emails"), SOURCES("Sources"), PRIVACY("Privacy, backup and data"), HELP("Help"),
 }
 
 @Composable
@@ -68,14 +70,13 @@ fun SettingsScreen(
         SettingsPage.APPEARANCE -> SubPage(page, onPage) { AppearancePage(user) }
         SettingsPage.NOTIFICATIONS -> SubPage(page, onPage) { NotificationsPage(user) }
         SettingsPage.DETAILS -> SubPage(page, onPage) {
-            Hint("Used only to check who each event is open to. Encrypted on this phone and never uploaded.", Modifier.padding(horizontal = 20.dp))
+            Hint("Used only to check who each event is open to. It is encrypted on this phone and never uploaded.", Modifier.padding(horizontal = 20.dp))
             SectionHeader(Icons.Filled.School, "Studies")
             Column(Modifier.padding(horizontal = 16.dp)) { StudiesEditor(profile) { Repo.saveProfile(it) } }
             SectionHeader(Icons.Filled.Badge, "About you")
             Column(Modifier.padding(horizontal = 16.dp)) { AboutYouEditor(profile) { Repo.saveProfile(it) } }
         }
         SettingsPage.LOOKING -> SubPage(page, onPage) { LookingPage(user, profile) }
-        SettingsPage.SIGNUP -> SubPage(page, onPage) { Column(Modifier.padding(horizontal = 16.dp)) { RegistrationEditor(profile) { Repo.saveProfile(it) } } }
         SettingsPage.EMAIL -> SubPage(page, onPage) { EmailPage(mail, user) }
         SettingsPage.SOURCES -> SourcesPage(engine, user, refreshing) { onPage(null) }
         SettingsPage.PRIVACY -> SubPage(page, onPage) { PrivacyPage(profile) }
@@ -83,7 +84,7 @@ fun SettingsScreen(
             MCard(Modifier.padding(horizontal = 16.dp)) { Legend() }
             Spacer(Modifier.height(12.dp))
             Group {
-                SettingRow(Icons.Filled.Replay, "Run the setup again", "Go through the intro questions again", onClick = { Repo.updateUser { it.copy(onboarded = false) } })
+                SettingRow(Icons.Filled.Replay, "Run the setup again", "Answer the first-time questions again", onClick = { Repo.updateUser { it.copy(onboarded = false) } })
             }
         }
     }
@@ -105,46 +106,42 @@ private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, u
     val working = sources.count { s -> s.enabled && engine.statuses[s.id]?.let { it.lastError == null && it.lastCount > 0 } == true }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TopBar("Settings")
-        GradientCard(onClick = { onPage(SettingsPage.DETAILS) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(CircleShape).background(Accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                    Text(profile.fullName?.firstOrNull()?.uppercase() ?: "?", color = Accent, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(profile.fullName ?: "Your details", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Hint("Studies, degree, citizenship and more")
-                    Hint(listOfNotNull(profile.university, profile.yearOfStudy?.let { "Year $it" }, profile.course).joinToString(" · ").ifBlank { "Not filled in yet" })
-                    if (profile.extraProgrammes.isNotEmpty()) Hint(profile.extraProgrammes.joinToString(" · "))
-                }
-                Icon(Icons.Filled.Edit, "Edit", tint = Accent)
-            }
+        // Most important first: who you are drives eligibility and matching.
+        Group(Modifier.padding(top = 4.dp)) {
+            SettingRow(Icons.Filled.AccountCircle, "Your details",
+                listOfNotNull(profile.university?.substringBefore(" ("), profile.yearOfStudy?.let { "Year $it" }, profile.course).joinToString(" · ").ifBlank { "Not filled in yet" },
+                onClick = { onPage(SettingsPage.DETAILS) })
         }
-        SectionHeader(Icons.Filled.Tune, "App")
+        SectionHeader(Icons.Filled.AutoAwesome, "Your picks")
         Group {
-            SettingRow(Icons.Filled.Palette, "Appearance", ThemeMode.entries.first { it == user.themeMode }.label, onClick = { onPage(SettingsPage.APPEARANCE) })
+            SettingRow(Icons.Filled.Interests, "What you're looking for", "Kinds of events, free times and exam weeks", onClick = { onPage(SettingsPage.LOOKING) })
             RowDivider()
             SettingRow(Icons.Filled.Notifications, "Notifications",
-                if (!user.notificationsOn) "Off" else if (user.digestOn) "Daily picks at ${hourLabel(user.digestHour)}" else "Reminders only",
+                when {
+                    !user.notificationsOn -> "Off"
+                    user.newAlertMode == NewAlertMode.DAILY -> "Once a day at ${hourLabel(user.digestHour)}"
+                    user.newAlertMode == NewAlertMode.EACH -> "Each new event as it's found"
+                    else -> "Saved events only"
+                },
                 onClick = { onPage(SettingsPage.NOTIFICATIONS) })
-            RowDivider()
-            SettingRow(Icons.Filled.TravelExplore, "Sources", "$working of ${sources.count { it.enabled }} sources finding events", onClick = { onPage(SettingsPage.SOURCES) })
         }
-        SectionHeader(Icons.Filled.Person, "You")
+        SectionHeader(Icons.Filled.TravelExplore, "Finding events")
         Group {
-            SettingRow(Icons.Filled.Interests, "What you're looking for", "Event types, topics, free times, exam weeks", onClick = { onPage(SettingsPage.LOOKING) })
-            RowDivider()
-            SettingRow(Icons.Filled.ContentCopy, "Sign-up details", "${profile.registrationFields().size} saved for quick copying", onClick = { onPage(SettingsPage.SIGNUP) })
+            SettingRow(Icons.Filled.Language, "Sources", "$working of ${sources.count { it.enabled }} websites are finding events", onClick = { onPage(SettingsPage.SOURCES) })
             RowDivider()
             SettingRow(Icons.Filled.Mail, "Event emails", mail?.let { "Reading “${it.folder}” in ${it.email}" } ?: "Not connected", onClick = { onPage(SettingsPage.EMAIL) })
         }
-        SectionHeader(Icons.Filled.Shield, "Privacy")
+        SectionHeader(Icons.Filled.Palette, "Look")
         Group {
-            SettingRow(Icons.Filled.Lock, "Privacy, backup and data", "Keep a copy that survives reinstalling", onClick = { onPage(SettingsPage.PRIVACY) })
-            RowDivider()
-            SettingRow(Icons.AutoMirrored.Filled.HelpOutline, "Help", "What the numbers mean, run setup again", onClick = { onPage(SettingsPage.HELP) })
+            SettingRow(Icons.Filled.Contrast, "Appearance", ThemeMode.entries.first { it == user.themeMode }.label, onClick = { onPage(SettingsPage.APPEARANCE) })
         }
-        Hint("Eventually ${BuildConfig.VERSION_NAME} · reads public listings and links you to the original page to register.",
+        SectionHeader(Icons.Filled.Shield, "Privacy and help")
+        Group {
+            SettingRow(Icons.Filled.Lock, "Privacy, backup and data", if (Repo.backup.value != null) "Backing up to a folder" else "Everything stays on this phone", onClick = { onPage(SettingsPage.PRIVACY) })
+            RowDivider()
+            SettingRow(Icons.AutoMirrored.Filled.HelpOutline, "Help", "What the numbers and tags mean", onClick = { onPage(SettingsPage.HELP) })
+        }
+        Hint("Eventually ${BuildConfig.VERSION_NAME}. It reads public listings and sends you to each event's own page to register.",
             Modifier.padding(horizontal = 24.dp, vertical = 18.dp))
         Spacer(Modifier.height(BottomSpace))
     }
@@ -163,10 +160,10 @@ private fun AppearancePage(user: UserState) {
                 ThemeMode.AMOLED -> Color.Black to Color(0xFF0F1318)
             }
             SettingRow(null, m.label, when (m) {
-                ThemeMode.SYSTEM -> "Light or dark, following your phone"
+                ThemeMode.SYSTEM -> "Light or dark, matching your phone"
                 ThemeMode.LIGHT -> "Light background"
                 ThemeMode.DARK -> "Dark grey background"
-                ThemeMode.AMOLED -> "Pure black, saves battery on Samsung screens"
+                ThemeMode.AMOLED -> "Saves battery on Samsung screens"
             }, onClick = { Repo.updateUser { it.copy(themeMode = m) } }, trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(34.dp).clip(CircleShape).background(bg).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape), contentAlignment = Alignment.Center) {
@@ -180,53 +177,115 @@ private fun AppearancePage(user: UserState) {
     }
 }
 
+/** Three ways to hear about new events, as tappable cards. Used in Settings and in the first-time setup. */
+@Composable
+fun NewAlertModePicker(user: UserState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            Triple(NewAlertMode.DAILY, Icons.Filled.Today, "Once a day" to "One summary of new events at a time you choose"),
+            Triple(NewAlertMode.EACH, Icons.Filled.Bolt, "Every new event" to "A notification as soon as each one is found"),
+            Triple(NewAlertMode.NONE, Icons.Filled.Favorite, "Saved events only" to "Nothing about new events, only updates on events you saved"),
+        ).forEach { (mode, icon, text) ->
+            val sel = user.newAlertMode == mode
+            val shape = RoundedCornerShape(18.dp)
+            val press = rememberPress(squeeze = 0.97f) { Repo.updateUser { it.copy(newAlertMode = mode) } }
+            Row(
+                Modifier.then(press.scale).fillMaxWidth().clip(shape)
+                    .background(if (sel) Accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainer)
+                    .border(if (sel) 1.5.dp else 1.dp, if (sel) Accent else MaterialTheme.colorScheme.outline, shape)
+                    .then(press.click).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBubble(icon, if (sel) Accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(text.first, fontWeight = FontWeight.Bold, color = if (sel) Accent else MaterialTheme.colorScheme.onSurface)
+                    Hint(text.second)
+                }
+                RadioButton(sel, { Repo.updateUser { it.copy(newAlertMode = mode) } }, colors = RadioButtonDefaults.colors(selectedColor = Accent))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("BatteryLife")
 @Composable
 private fun NotificationsPage(user: UserState) {
     val ctx = LocalContext.current
+    val rules = user.alertRules
+    fun setRules(r: sg.eventradar.core.AlertRules) = Repo.updateUser { it.copy(alertRules = r) }
     Group {
         ToggleRow(Icons.Filled.Notifications, "Notifications", "Turn every Eventually notification on or off", user.notificationsOn) { on -> Repo.updateUser { it.copy(notificationsOn = on) } }
     }
-    SectionHeader(Icons.Filled.AutoAwesome, "Daily picks")
-    Group {
-        ToggleRow(Icons.Filled.Today, "One summary a day", "What appeared yesterday that suits you", user.digestOn) { on -> Repo.updateUser { it.copy(digestOn = on) } }
-        RowDivider()
-        Column(Modifier.padding(16.dp)) {
-            Text("Send it at", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                listOf(7, 8, 9, 12, 18, 21).forEach { h -> Chip(hourLabel(h), user.digestHour == h) { Repo.updateUser { it.copy(digestHour = h) } } }
-            }
+    SectionHeader(Icons.Filled.FiberNew, "New events")
+    Column(Modifier.padding(horizontal = 16.dp)) { NewAlertModePicker(user) }
+    if (user.newAlertMode == NewAlertMode.DAILY) {
+        Label("Send the summary at", Modifier.padding(horizontal = 20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            listOf(7, 8, 9, 12, 18, 21).forEach { h -> Chip(hourLabel(h), user.digestHour == h) { Repo.updateUser { it.copy(digestHour = h) } } }
         }
-        RowDivider()
-        Column(Modifier.padding(16.dp)) {
-            var score by remember(user.alertMinScore) { mutableFloatStateOf(user.alertMinScore.toFloat()) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Only matches of ${score.toInt()} or more", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                    Hint("${scoreLabel(score.toInt())} and better. Higher means fewer, better picks.")
-                }
-                MatchRing(score.toInt(), 40.dp)
-            }
-            Slider(score, { score = it }, onValueChangeFinished = { Repo.updateUser { it.copy(alertMinScore = score.toInt()) } },
-                valueRange = 20f..80f, steps = 11,
-                colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest))
-        }
-        RowDivider()
-        ToggleRow(Icons.Filled.Bolt, "Also alert instantly for top matches", "Matches of ${CareerScorer.TOP}+ as soon as they're found", user.instantTopAlerts) { on -> Repo.updateUser { it.copy(instantTopAlerts = on) } }
     }
-    SectionHeader(Icons.Filled.Alarm, "Reminders")
+    if (user.newAlertMode != NewAlertMode.NONE) {
+        SectionHeader(Icons.Filled.Tune, "Which new events", trailing = {
+            if (rules.activeCount > 0) TextButton(onClick = { setRules(sg.eventradar.core.AlertRules()) }) { Text("Reset", color = Accent, fontWeight = FontWeight.Bold) }
+        })
+        Group {
+            Column(Modifier.padding(16.dp)) {
+                var score by remember(user.alertMinScore) { mutableFloatStateOf(user.alertMinScore.toFloat()) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Match of ${score.toInt()} or more", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Hint("Higher means fewer but better events.")
+                    }
+                    MatchRing(score.toInt(), 40.dp)
+                }
+                Slider(score, { score = it }, onValueChangeFinished = { Repo.updateUser { it.copy(alertMinScore = score.toInt()) } },
+                    valueRange = 20f..80f, steps = 11,
+                    colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent, inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest))
+            }
+            RowDivider()
+            Column(Modifier.padding(16.dp)) {
+                Text("Kinds of event", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Hint(if (rules.gains.isEmpty()) "All kinds. Choose some to hear only about those." else "Only the kinds you chose.")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GainType.entries.forEach { g -> Chip(g.short(), g in rules.gains, g.color(), g.icon()) { setRules(rules.copy(gains = if (g in rules.gains) rules.gains - g else rules.gains + g)) } }
+                }
+            }
+            RowDivider()
+            Column(Modifier.padding(16.dp)) {
+                Text("Topics", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Hint(if (rules.topics.isEmpty()) "All topics. Choose some to hear only about those." else "Only the topics you chose.")
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CareerScorer.TOPICS.forEach { t -> Chip(t, t in rules.topics) { setRules(rules.copy(topics = if (t in rules.topics) rules.topics - t else rules.topics + t)) } }
+                }
+            }
+            RowDivider()
+            ToggleRow(Icons.Filled.VerifiedUser, "Only events I can definitely attend", "Skips events whose entry rules are unclear", rules.onlyCertainlyEligible) { on -> setRules(rules.copy(onlyCertainlyEligible = on)) }
+            RowDivider()
+            ToggleRow(Icons.Filled.MoneyOff, "Only free events", null, rules.onlyFree) { on -> setRules(rules.copy(onlyFree = on)) }
+            RowDivider()
+            ToggleRow(Icons.Filled.DirectionsTransit, "Only within 45 minutes of campus", "Online events still count", rules.maxTravelMinutes != null) { on -> setRules(rules.copy(maxTravelMinutes = if (on) 45 else null)) }
+        }
+    }
+    SectionHeader(Icons.Filled.Favorite, "Saved events")
     Group {
-        ToggleRow(Icons.Filled.HowToReg, "Registration opens", "For saved events and good matches, e.g. Hack&Roll", user.registrationAlertsOn) { on -> Repo.updateUser { it.copy(registrationAlertsOn = on) } }
+        ToggleRow(Icons.Filled.HowToReg, "Registration opens", "Also for good matches you haven't saved, like Hack&Roll", user.registrationAlertsOn) { on -> Repo.updateUser { it.copy(registrationAlertsOn = on) } }
         RowDivider()
-        ToggleRow(Icons.Filled.EventAvailable, "Day before events you're going to", null, user.remindersOn) { on -> Repo.updateUser { it.copy(remindersOn = on) } }
+        ToggleRow(Icons.Filled.EventSeat, "Places", "Almost full, fully booked, or places opened up again", user.savedSeatAlerts) { on -> Repo.updateUser { it.copy(savedSeatAlerts = on) } }
+        RowDivider()
+        ToggleRow(Icons.Filled.EventBusy, "Cancelled", null, user.savedCancelAlerts) { on -> Repo.updateUser { it.copy(savedCancelAlerts = on) } }
+        RowDivider()
+        ToggleRow(Icons.Filled.EventAvailable, "The day before events you're going to", null, user.remindersOn) { on -> Repo.updateUser { it.copy(remindersOn = on) } }
     }
     val pm = ctx.getSystemService(PowerManager::class.java)
     if (pm != null && !pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
         SectionHeader(Icons.Filled.BatteryAlert, "Background checks")
         MCard(Modifier.padding(horizontal = 16.dp)) {
             Text("Samsung may pause Eventually", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Hint("Allow it to run in the background so new events are found on time. Also check Settings › Battery › Background usage limits and keep Eventually out of “Sleeping apps”.")
+            Hint("Allow it to run in the background so new events are found on time. Also open your phone's Settings › Battery › Background usage limits and make sure Eventually isn't in “Sleeping apps”.")
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Allow background running") {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))) }
@@ -241,9 +300,11 @@ private fun LookingPage(user: UserState, profile: Profile) {
     Column(Modifier.padding(horizontal = 16.dp)) { InterestsEditor(profile) { Repo.saveProfile(it) } }
     SectionHeader(Icons.Filled.Schedule, "When you're free")
     Column(Modifier.padding(horizontal = 16.dp)) { TimesEditor(profile) { Repo.saveProfile(it) } }
-    SectionHeader(Icons.Filled.FilterList, "In Discover")
+    SectionHeader(Icons.Filled.FilterList, "In Discover and For you")
     Group {
-        ToggleRow(Icons.Filled.Block, "Show events I may not be able to attend", "e.g. other universities only, final-year only", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
+        ToggleRow(Icons.Filled.Block, "Show events I may not be allowed to attend", "For example, events only for other universities or final-year students", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
+        RowDivider()
+        ToggleRow(Icons.Filled.EventBusy, "Show fully booked and closed events", "They're hidden because you can't sign up", user.showFull) { on -> Repo.updateUser { it.copy(showFull = on) } }
         RowDivider()
         ToggleRow(Icons.Filled.TrendingDown, "Show weak matches", "Matches under ${CareerScorer.GOOD}", user.showLowMatches) { on -> Repo.updateUser { it.copy(showLowMatches = on) } }
     }
@@ -277,14 +338,14 @@ private fun EmailPage(account: MailAccount?, user: UserState) {
             Spacer(Modifier.height(10.dp))
             SecondaryButton("Disconnect and delete the login", color = badColor(), icon = Icons.Filled.LinkOff) { Repo.disconnectMail() }
         } else {
-            Hint("Connect your Gmail. Eventually reads only the label you name (a Gmail filter puts event emails there), never the rest of your inbox. The login is encrypted on this phone.")
+            Hint("Connect a Gmail account. Eventually reads only the one label you name, never the rest of your inbox. A Gmail filter puts event emails under that label. Your login is encrypted on this phone.")
             Field("Gmail address", email, type = KeyboardType.Email) { email = it ?: "" }
             OutlinedTextField(pass, { pass = it.replace(" ", "") }, label = { Text("App password (16 letters)") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Accent, focusedLabelColor = Accent, cursorColor = Accent),
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             Field("Only read this label", label) { label = it ?: "" }
-            error?.let { Text("Couldn't sign in: $it", color = badColor(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+            error?.let { Text("Couldn't sign in. $it", color = badColor(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 PrimaryButton("Connect", enabled = !busy && email.contains("@") && pass.length >= 12) {
                     busy = true; error = null
@@ -299,13 +360,18 @@ private fun EmailPage(account: MailAccount?, user: UserState) {
         }
     }
     Spacer(Modifier.height(8.dp))
-    Collapsible(Icons.Filled.ListAlt, "How to set it up", "Three steps, about five minutes", initiallyOpen = account == null) {
-        Step("1", "Turn on 2-Step Verification for your Gmail, then create an App password (myaccount.google.com › Security › App passwords). Enter it above.")
-        Step("2", "In Gmail on a computer, search with the filter below › Create filter › Apply the label “Eventually” (and apply to matching conversations).")
+    Collapsible(Icons.Filled.ListAlt, "How to set up Gmail", "Two steps, about five minutes", initiallyOpen = account == null) {
+        Step("1", "Turn on 2-Step Verification for your Gmail account. Then go to myaccount.google.com › Security › App passwords, create one and enter it above.")
+        Step("2", "In Gmail on a computer, paste the search below into the search bar, then choose Create filter › Apply the label “Eventually”. Tick “Also apply filter to matching conversations”.")
         Text(GMAIL_FILTER, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(10.dp))
         TextButton(onClick = { clip.setText(AnnotatedString(GMAIL_FILTER)) }) { Text("Copy filter", color = Accent, fontWeight = FontWeight.Bold) }
-        Step("3", "NTU Outlook (outlook.office.com): Settings › Mail › Rules › Add rule: subject or sender has event words › Forward to your Gmail. If NTU blocks forwarding, use Share › Eventually on any event email in the Outlook app instead.")
+    }
+    Collapsible(Icons.Filled.School, "University email (NTU Outlook)", "Why automatic forwarding doesn't work, and what to do") {
+        Hint("University accounts are run by the university, and most of them, NTU included, switch off automatic forwarding to outside addresses. That's why the forwarding setting is missing or the rule never sends anything.")
+        Spacer(Modifier.height(8.dp))
+        Step("1", "Forward one email yourself: open it in Outlook, tap Forward and send it to your Gmail. Forwarding by hand is allowed, and Gmail's filter puts it under the label.")
+        Step("2", "Or skip email: press and hold the event text in any app, tap Select all › Share › Eventually. The event is added straight away.")
     }
 }
 
@@ -335,7 +401,7 @@ private fun SourcesPage(engine: EngineState, user: UserState, refreshing: Boolea
             TopBar("Sources", "${engine.events.size} events · ${engine.followedCalendars.size} organisers followed", onBack = onBack) {
                 if (refreshing) CircleProgress() else CircleButton(Icons.Filled.Refresh, "Check every source now") { RefreshWorker.runNow(ctx, force = true) }
             }
-            Hint("Organisers of good events on Luma are followed automatically, so their next events are found the moment they're posted.",
+            Hint("Eventually follows the Luma organisers of good events, so their next events are found as soon as they're posted.",
                 Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         }
         groups.forEach { (title, list) ->
@@ -349,6 +415,7 @@ private fun SourcesPage(engine: EngineState, user: UserState, refreshing: Boolea
                     st == null -> "Not checked yet"
                     st.lastError != null -> "Problem: ${st.lastError} · last worked ${ago(st.lastOkMs)}"
                     st.lastCount == 0 -> "No upcoming events listed · checked ${ago(st.lastRunMs)}" + (s.note.takeIf { it.isNotBlank() }?.let { ". $it" } ?: "")
+                    st.lastCount == 1 -> "1 event · checked ${ago(st.lastRunMs)}"
                     else -> "${st.lastCount} events · checked ${ago(st.lastRunMs)}"
                 }
                 MCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), padding = 0.dp) {
@@ -369,15 +436,15 @@ private fun PrivacyPage(profile: Profile) {
             Text("Everything stays on this phone", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
         Spacer(Modifier.height(8.dp))
-        Hint("Your details and email login are encrypted with a key kept in the phone's secure hardware. Phone backups are off for this app and nothing is sent to any server. Eventually only downloads public event pages.")
+        Hint("Your details and email login are encrypted with a key kept in the phone's secure hardware. Nothing is sent to any server: Eventually only downloads public event pages.")
     }
     BackupSection()
     SectionHeader(Icons.Filled.DeleteSweep, "Delete")
     Group {
-        SettingRow(Icons.Filled.Badge, "Delete my details", if (profile.isEmpty) "Nothing saved" else "Studies, eligibility answers, sign-up details", tint = warnColor(),
+        SettingRow(Icons.Filled.Badge, "Delete my details", if (profile.isEmpty) "Nothing saved" else "Studies and the answers used to check entry rules", tint = warnColor(),
             onClick = { confirm = "Delete your details? Eligibility checks and personal matching will stop." to { Repo.deleteProfile() } })
         RowDivider()
-        SettingRow(Icons.Filled.FavoriteBorder, "Clear saved and hidden events", "Saved, Going, hidden and checklists", tint = warnColor(),
+        SettingRow(Icons.Filled.FavoriteBorder, "Clear saved and hidden events", "Saved, Going, hidden events and checklists", tint = warnColor(),
             onClick = { confirm = "Clear saved, Going and hidden events and checklists?" to { Repo.clearActivity() } })
         RowDivider()
         SettingRow(Icons.Filled.DeleteForever, "Delete all my data", "Wipes everything and destroys the encryption key", tint = badColor(),
@@ -421,9 +488,9 @@ fun BackupSection() {
         }
     }
     error?.let { Text(it, color = badColor(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
-    Hint("Normal updates keep your data. The backup is for reinstalling or a new phone. It's locked with a password you choose and never includes your Gmail password.",
+    Hint("Updating the app keeps your data. The backup is for reinstalling or moving to a new phone. It's locked with a password you choose and never includes your Gmail password.",
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-    if (asking) PasswordDialog("Lock the backup", "Choose a password. You'll need it to restore. It can't be recovered if you forget it.",
+    if (asking) PasswordDialog("Lock the backup", "Choose a password. You'll need it to restore the backup, and it can't be recovered if you forget it.",
         onDismiss = { asking = false }) { pw -> password = pw; asking = false; pick.launch(null) }
 }
 
@@ -443,7 +510,7 @@ fun PasswordDialog(title: String, text: String, onDismiss: () -> Unit, onOk: (St
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
             }
         },
-        confirmButton = { TextButton(enabled = pw.length >= 6, onClick = { onOk(pw) }) { Text("Next: pick folder", color = Accent, fontWeight = FontWeight.Bold) } },
+        confirmButton = { TextButton(enabled = pw.length >= 6, onClick = { onOk(pw) }) { Text("Next: choose a folder", color = Accent, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -84,7 +84,7 @@ object Personal {
         val why = mutableListOf<String>()
         if (p.interests.isNotEmpty() && e.gains.isNotEmpty()) {
             val hit = e.gains.map { it.type }.filter { it in p.interests }
-            if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" } else { s -= 20; why += "Not a kind of event you picked" }
+            if (hit.isNotEmpty()) { s += 12; why += "You want ${hit.first().label.lowercase()}" } else { s -= 20; why += "Not a kind of event you chose" }
         }
         // Courses the app has no group for (e.g. a niche SUTD course): look for the course's own words in the event.
         courseWords(p).firstOrNull { w -> Regex("\\b" + Regex.escape(w) + "\\w*", RegexOption.IGNORE_CASE).containsMatchIn(e.title + " " + e.description.take(3000)) }
@@ -94,7 +94,7 @@ object Personal {
             val hit = e.topics.filter { it in field }
             val hiring = e.gains.any { it.type == GainType.HIRING }
             when {
-                hit.isNotEmpty() -> { s += 10; why += "Fits your field: ${hit.first().lowercase()}" }
+                hit.isNotEmpty() -> { s += 10; why += "Fits your field (${hit.first().lowercase()})" }
                 e.topics.isEmpty() && !hiring -> { s -= 25; why += "Not linked to your field" }
                 e.topics.isNotEmpty() -> { s -= 15; why += "Mostly for other fields" }
             }

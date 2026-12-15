@@ -20,7 +20,7 @@ class ScorerTest {
         assertEquals(0, yoga.score)
         assertTrue(party.score < CareerScorer.MIN_SHOWN, "party ${party.score}")
         assertTrue(fair.gains.any { it.type == GainType.HIRING })
-        assertTrue(fair.prep.any { it.contains("resume", true) })
+        assertTrue(fair.prep.any { it.contains("résumé", true) })
         assertTrue(hack.forStudents)
         assertTrue(workshop.topics.contains("Artificial intelligence and machine learning"))
     }

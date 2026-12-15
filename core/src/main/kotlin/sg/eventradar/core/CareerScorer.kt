@@ -17,7 +17,7 @@ object CareerScorer {
     }
 
     private val rules = listOf(
-        Rule(GainType.HIRING, 40, "Employers recruiting or career-fair format",
+        Rule(GainType.HIRING, 40, "Employers are recruiting, or it's a career fair",
             "career fairs?", "job fairs?", "hiring", "we'?re hiring", "recruit(?:ing|ment|ers?)?", "internships?", "intern",
             "graduate (?:programme|program|roles?)", "talent (?:day|fair|showcase|acquisition)", "open house", "careers? (?:talk|day|night|fest|week|expo)",
             "job openings?", "employers?", "headhunt\\w*", "placement", "attachment", "industry attachment"),
@@ -25,13 +25,13 @@ object CareerScorer {
             "mentor(?:s|ship|ing)?", "office hours", "coffee chats?", "resume (?:review|clinic|workshop)", "cv (?:review|clinic)",
             "mock interviews?", "interview (?:prep|tips|skills)", "portfolio review", "linkedin", "career (?:advice|coaching|guidance|clinic)",
             "personal branding", "ask me anything", "ama"),
-        Rule(GainType.COMPETITION, 30, "Hackathon or competition: strong resume line",
+        Rule(GainType.COMPETITION, 30, "A hackathon or competition looks strong on a résumé",
             "hackathons?", "hack ?days?", "hack(?:sprint|athon)", "datathon", "ideathon", "buildathon", "game ?jam", "ctf", "capture the flag",
             "competitions?", "challenge", "pitch(?:ing)? (?:competition|night|day)", "case competition", "prize pool", "prizes?", "demo day"),
-        Rule(GainType.SKILLS, 22, "Hands-on skill building",
+        Rule(GainType.SKILLS, 22, "You build skills hands-on",
             "workshops?", "hands-on", "bootcamp", "masterclass", "tutorial", "codelab", "study jam", "build (?:with|session|night|day)",
             "training", "certification", "certificate", "course", "crash course", "live coding", "coding session", "learn to", "lab"),
-        Rule(GainType.INDUSTRY, 16, "Talks from industry practitioners",
+        Rule(GainType.INDUSTRY, 16, "Talks by people working in the industry",
             "talks?", "tech talk", "panel", "panel discussion", "fireside chat", "keynote", "conference", "summit", "symposium", "seminar",
             "webinar", "lecture", "sharing session", "speakers?", "forum", "showcase", "expo", "convention", "tech week"),
         Rule(GainType.NETWORKING, 14, "Meet people in the industry",
@@ -119,24 +119,24 @@ object CareerScorer {
     private fun prep(e: Event, gains: List<Gain>): List<String> {
         val types = gains.map { it.type }.toSet()
         val out = mutableListOf<String>()
-        if (e.registration == RegStatus.APPROVAL_REQUIRED) out += "Registration needs host approval: apply early and fill in the form properly (say what you study and why you want to attend)."
-        if (e.registration == RegStatus.NEAR_CAPACITY) out += "Almost full: register now."
-        if (e.registration == RegStatus.SOLD_OUT || e.registration == RegStatus.WAITLIST) out += "Full: join the waitlist and check back the day before; spots often open up."
+        if (e.registration == RegStatus.APPROVAL_REQUIRED) out += "The host approves each guest, so apply early and fill in the form properly. Say what you study and why you want to attend."
+        if (e.registration == RegStatus.NEAR_CAPACITY) out += "It's almost full, so register now."
+        if (e.registration == RegStatus.SOLD_OUT || e.registration == RegStatus.WAITLIST) out += "It's full. Join the waitlist and check again the day before, because places often open up."
         if (GainType.HIRING in types) {
-            out += "Update your resume and bring a few printed copies, plus a PDF on your phone."
-            out += "Look up which companies are attending and pick 3 to talk to; read their careers page and intern roles."
-            out += "Prepare a 30-second intro: who you are, what you've built, what roles you want."
+            out += "Update your résumé. Bring a few printed copies and keep a PDF on your phone."
+            out += "Find out which companies are attending and choose 3 to talk to. Read their careers pages and internship roles."
+            out += "Prepare a 30-second introduction: who you are, what you've built and which roles you want."
         }
-        if (GainType.MENTORSHIP in types) out += "Write down 2–3 specific questions (e.g. on your resume, projects or internship search) and bring your resume."
+        if (GainType.MENTORSHIP in types) out += "Write down 2 or 3 specific questions, for example about your résumé, projects or internship search, and bring your résumé."
         if (GainType.COMPETITION in types) {
-            out += "Check team size, eligibility and the registration deadline; find teammates early."
-            out += "Set up your laptop and tools beforehand; a past project or GitHub link helps when forming teams."
+            out += "Check the team size, who can enter and the registration deadline. Find teammates early."
+            out += "Set up your laptop and tools beforehand. A past project or GitHub link helps when forming teams."
         }
-        if (GainType.SKILLS in types) out += "Bring a charged laptop and charger; install any tools listed in the description before you arrive."
-        if (GainType.INDUSTRY in types) out += "Read up on the speakers and prepare one good question to ask; it's an easy way to start a conversation afterwards."
-        if (GainType.NETWORKING in types || GainType.HIRING in types) out += "Have your LinkedIn QR code ready and connect with people you meet the same day, with a short note."
-        if (GainType.CREDITS in types) out += "Sign up with the email you want the credits or perks on, and read how to claim them."
-        if (!e.isOnline && e.startMs != null) out += "Plan your route and aim to arrive 10 minutes early; the first and last 15 minutes are best for talking to people."
+        if (GainType.SKILLS in types) out += "Bring a charged laptop and its charger. Install any tools listed in the description before you arrive."
+        if (GainType.INDUSTRY in types) out += "Read up on the speakers and prepare one good question. It's an easy way to start a conversation afterwards."
+        if (GainType.NETWORKING in types || GainType.HIRING in types) out += "Have your LinkedIn QR code ready, and connect with the people you meet on the same day with a short note."
+        if (GainType.CREDITS in types) out += "Sign up with the email address you want the credits or perks sent to, and read how to claim them."
+        if (!e.isOnline && e.startMs != null) out += "Plan your route and aim to arrive 10 minutes early. The first and last 15 minutes are the best time to talk to people."
         return out
     }
 }

@@ -65,8 +65,9 @@ class FeedCtx(
     val onToggleSave: (Event) -> Unit,
     val onHide: (Event) -> Unit = {},
     val onMarkGoing: (Event) -> Unit = {},
+    val onSwiped: () -> Unit = {},
 ) {
-    fun travel(e: Event): String? = sg.eventradar.core.Travel.minutes(e, profile.university)?.let { "~$it min away" }
+    fun travel(e: Event): String? = sg.eventradar.core.Travel.minutes(e, profile.university)?.let { "about $it minutes away" }
     fun match(e: Event) = matches[e.id]?.score ?: e.score
     fun status(e: Event) = if (profile.isEmpty) null else eligibility[e.id]?.status
 
@@ -74,7 +75,8 @@ class FeedCtx(
     fun inFeed(e: Event, now: Long): Boolean =
         e.id !in user.hidden && !isOver(e, now) &&
             (user.showLowMatches || match(e) >= CareerScorer.GOOD) &&
-            (user.showIneligible || status(e) != EligibilityStatus.NOT_ELIGIBLE)
+            (user.showIneligible || status(e) != EligibilityStatus.NOT_ELIGIBLE) &&
+            (user.showFull || sg.eventradar.core.Availability.canBook(e, now))
 }
 
 @Composable
@@ -87,8 +89,8 @@ fun FeedCtx.SwipeCard(e: Event) {
     val saved = e.id in user.kept
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         when (v) {
-            SwipeToDismissBoxValue.StartToEnd -> { if (!saved) onToggleSave(e); false }
-            SwipeToDismissBoxValue.EndToStart -> { onHide(e); true }
+            SwipeToDismissBoxValue.StartToEnd -> { if (!saved) onToggleSave(e); onSwiped(); false }
+            SwipeToDismissBoxValue.EndToStart -> { onHide(e); onSwiped(); true }
             else -> false
         }
     })
@@ -112,11 +114,12 @@ fun FeedCtx.SwipeCard(e: Event) {
 }
 
 @Composable
-private fun DayHeader(text: String, count: Int? = null) {
+private fun DayHeader(text: String, count: Int? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f)).padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { Icon(icon, null, tint = Accent, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
         Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
         if (count != null) Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -127,7 +130,7 @@ fun SearchBox(query: String, onQuery: (String) -> Unit) {
     val c = MaterialTheme.colorScheme
     TextField(
         value = query, onValueChange = onQuery, singleLine = true,
-        placeholder = { Text("Search events, organisers, places") },
+        placeholder = { Text("Search events, organisers and places") },
         leadingIcon = { Icon(Icons.Filled.Search, null, tint = c.onSurfaceVariant) },
         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear") } },
         shape = RoundedCornerShape(50),
@@ -151,11 +154,8 @@ fun DiscoverScreen(
 ) {
     var calendar by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var gainF by rememberSaveable { mutableStateOf<GainType?>(null) }
-    var onlyFree by rememberSaveable { mutableStateOf(false) }
-    var nearby by rememberSaveable { mutableStateOf(false) }
-    var onlyNew by rememberSaveable { mutableStateOf(false) }
-    var bestFirst by rememberSaveable { mutableStateOf(false) }
+    var sort by ListPrefs.discoverSort
+    var filter by ListPrefs.discoverFilter
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now(SGT).toString()) }
     var dayKey by rememberSaveable { mutableStateOf<String?>(null) }
     var help by remember { mutableStateOf(false) }
@@ -163,28 +163,23 @@ fun DiscoverScreen(
     val day = dayKey?.let { LocalDate.parse(it) }
 
     val now = System.currentTimeMillis()
-    val filtered = remember(events, f.user, f.matches, f.eligibility, query, gainF, onlyFree, onlyNew, nearby) {
-        events.filter { e ->
-            f.inFeed(e, now) &&
-                (gainF == null || e.gains.any { it.type == gainF }) &&
-                (!onlyFree || e.isFree == true) &&
-                (!nearby || (sg.eventradar.core.Travel.minutes(e, f.profile.university) ?: 999) <= 45) &&
-                (!onlyNew || isNew(e, f.user)) &&
+    val inFeed = remember(events, f.user, f.matches, f.eligibility) { events.filter { f.inFeed(it, now) } }
+    val filtered = remember(inFeed, query, filter) {
+        inFeed.filter { e ->
+            filter.accepts(e, f) &&
                 (query.isBlank() || listOfNotNull(e.title, e.organiser, e.venueName, e.description.take(800)).any { it.contains(query, true) })
         }
     }
-    val shown = remember(filtered, calendar, month, day, bestFirst) {
+    val shown = remember(filtered, calendar, month, day, sort) {
         val list = if (!calendar) filtered else filtered.filter { e ->
             val d = e.startMs?.let(::localDate) ?: return@filter false
             if (day != null) d == day else YearMonth.from(d) == month
         }
-        if (bestFirst) list.sortedByDescending { f.match(it) }
-        else list.sortedWith(compareBy<Event> { it.startMs ?: Long.MAX_VALUE }.thenByDescending { f.match(it) })
+        sortEvents(list, sort, f)
     }
     val dots = remember(filtered) {
         filtered.filter { it.startMs != null }.groupBy({ localDate(it.startMs!!) }, { f.match(it) })
     }
-    val newCount = remember(filtered) { filtered.count { isNew(it, f.user) } }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -200,15 +195,7 @@ fun DiscoverScreen(
                 }
                 SearchBox(query) { query = it }
                 Segmented(listOf("List", "Calendar"), if (calendar) 1 else 0) { calendar = it == 1 }
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    item { Chip("New ($newCount)", onlyNew, icon = Icons.Filled.FiberNew) { onlyNew = !onlyNew } }
-                    item { Chip("Best first", bestFirst, icon = Icons.Filled.Star) { bestFirst = !bestFirst } }
-                    item { Chip("Free", onlyFree, icon = Icons.Filled.MoneyOff) { onlyFree = !onlyFree } }
-                    if (sg.eventradar.core.Travel.campus(f.profile.university) != null) item {
-                        Chip("Within 45 min of campus", nearby, icon = Icons.Filled.DirectionsTransit) { nearby = !nearby }
-                    }
-                    items(GainType.entries) { g -> Chip(g.short(), gainF == g, g.color(), g.icon()) { gainF = if (gainF == g) null else g } }
-                }
+                SortFilterBar(sort, { sort = it }, filter, { filter = it }, inFeed, f, filtered.size)
             }
             if (calendar) {
                 item {
@@ -216,17 +203,17 @@ fun DiscoverScreen(
                         busy = { d -> f.profile.busyPeriods.any { d.toEpochDay() in it.startDay..it.endDay } })
                     DayHeader(day?.let { Dates.format(it.atStartOfDay(SGT).toInstant().toEpochMilli(), "EEEE d MMMM") } ?: "All of " + Dates.format(month.atDay(1).atStartOfDay(SGT).toInstant().toEpochMilli(), "MMMM"), shown.size)
                 }
-                if (shown.isEmpty()) item { EmptyState(Icons.Filled.EventBusy, "Nothing on this day", "Pick another day, or tap the month name to jump back to today.") }
-                items(shown, key = { it.id }) { f.Card(it) }
+                if (shown.isEmpty()) item { EmptyState(Icons.Filled.EventBusy, "Nothing on this day", "Choose another day, or tap the month's name to go back to today.") }
+                items(shown, key = { it.id }) { Box(Modifier.animateItem()) { f.Card(it) } }
             } else {
                 if (shown.isEmpty()) item {
-                    if (events.isEmpty()) EmptyState(Icons.Filled.Explore, "Looking for events", "The first scan reads about 20 sources and takes a minute or two.")
+                    if (events.isEmpty()) EmptyState(Icons.Filled.Explore, "Looking for events", "The first scan reads about 20 websites and takes a minute or two.")
                     else EmptyState(Icons.Filled.FilterList, "Nothing matches", "Try removing a filter.")
                 }
-                if (bestFirst) items(shown, key = { it.id }) { f.Card(it) }
+                if (sort != SortBy.DATE) items(shown, key = { it.id }) { Box(Modifier.animateItem()) { f.Card(it) } }
                 else shown.groupBy { e -> e.startMs?.let { localDate(it).toEpochDay() } ?: Long.MAX_VALUE }.forEach { (d, list) ->
                     stickyHeader(key = "h$d") { DayHeader(if (d == Long.MAX_VALUE) "Date to be confirmed" else dayLabel(list.first().startMs!!), list.size) }
-                    items(list, key = { it.id }) { f.Card(it) }
+                    items(list, key = { it.id }) { Box(Modifier.animateItem()) { f.Card(it) } }
                 }
             }
         }
@@ -278,59 +265,61 @@ fun hourLabel(h: Int): String = when {
 fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
     val now = System.currentTimeMillis()
     val today = LocalDate.now(SGT)
-    val picks = remember(events, f.user, f.profile, f.matches) {
+    var sort by ListPrefs.forYouSort
+    var filter by ListPrefs.forYouFilter
+    val all = remember(events, f.user, f.profile, f.matches) {
         events.filter { now - it.firstSeenMs < 7 * DAY && !isOver(it, now) && Repo.wanted(it, f.user, f.profile) }
-            .sortedByDescending { f.match(it) }
     }
-    val groups = picks.groupBy { localDate(it.firstSeenMs) }.toSortedMap(compareByDescending<LocalDate> { it })
+    val picks = remember(all, sort, filter) { sortEvents(all.filter { filter.accepts(it, f) }, sort, f) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
         item {
-            TopBar("For you", "New events that fit you, from the last 7 days")
-            GradientCard(onClick = onEditPrefs) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBubble(Icons.Filled.NotificationsActive)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (f.user.digestOn) "Daily picks at ${hourLabel(f.user.digestHour)}" else "Daily picks are off",
-                            fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
-                        Hint("One notification a day listing what appeared yesterday that suits you.")
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                val wants = f.profile.interests.joinToString { it.short() }.ifBlank { "every kind of career event" }
-                val times = f.profile.freeTimes.joinToString { it.label.lowercase() }.ifBlank { "any time" }
-                Text("Looking for $wants · free $times · match of ${f.user.alertMinScore}+",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                Text("Change what you get", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            TopBar("For you", if (picks.size == 1) "1 pick this week" else "${picks.size} picks this week") {
+                CircleButton(Icons.Filled.Tune, "Change what you're sent", onClick = onEditPrefs)
             }
-            if (picks.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Hint("← Swipe left to hide")
-                Hint("Swipe right to save →")
-            }
+            SortFilterBar(sort, { sort = it }, filter, { filter = it }, all, f, picks.size)
+            if (picks.isNotEmpty() && !f.user.swipeHintSeen) SwipeHint()
         }
         if (picks.isEmpty()) item {
-            EmptyState(Icons.Filled.AutoAwesome, "No new picks yet", "New events that match what you're looking for show up here as soon as they're found.")
+            EmptyState(Icons.Filled.AutoAwesome, "No new picks yet", "New events that suit you show up here as soon as they're found.")
         }
-        groups.forEach { (d, list) ->
-            stickyHeader(key = "f$d") {
-                DayHeader(
-                    when (java.time.temporal.ChronoUnit.DAYS.between(d, today)) {
-                        0L -> "Found today"
-                        1L -> "Found yesterday"
-                        else -> "Found " + Dates.format(d.atStartOfDay(SGT).toInstant().toEpochMilli(), "EEEE d MMM")
-                    },
-                    list.size,
-                )
+        val pickCard: @Composable (Event) -> Unit = { e ->
+            Column {
+                f.SwipeCard(e)
+                val why = f.matches[e.id]?.reasons.orEmpty().filterNot { it.contains("busy") || it.startsWith("Not ") || it.startsWith("During") }
+                why.take(2).forEach { Hint("✓ $it", Modifier.padding(start = 32.dp, end = 24.dp)) }
+                if (why.isNotEmpty()) Spacer(Modifier.height(4.dp))
             }
-            items(list, key = { "fy" + it.id }) { e ->
-                Column {
-                    f.SwipeCard(e)
-                    val why = f.matches[e.id]?.reasons.orEmpty().filterNot { it.contains("busy") || it.startsWith("Not ") || it.startsWith("During") }
-                    why.take(2).forEach { Hint("✓ $it", Modifier.padding(start = 32.dp, end = 24.dp)) }
-                    if (why.isNotEmpty()) Spacer(Modifier.height(4.dp))
+        }
+        if (sort == SortBy.NEWEST) {
+            picks.groupBy { localDate(it.firstSeenMs) }.toSortedMap(compareByDescending<LocalDate> { it }).forEach { (d, list) ->
+                stickyHeader(key = "f$d") {
+                    DayHeader(
+                        when (java.time.temporal.ChronoUnit.DAYS.between(d, today)) {
+                            0L -> "Found today"
+                            1L -> "Found yesterday"
+                            else -> "Found on " + Dates.format(d.atStartOfDay(SGT).toInstant().toEpochMilli(), "EEEE d MMMM")
+                        },
+                        list.size, Icons.Filled.Radar,
+                    )
                 }
+                items(list, key = { "fy" + it.id }) { e -> Box(Modifier.animateItem()) { pickCard(e) } }
             }
-        }
+        } else items(picks, key = { "fy" + it.id }) { e -> Box(Modifier.animateItem()) { pickCard(e) } }
+    }
+}
+
+/** Shown until the first swipe: two small arrows with icons, no sentence to read. */
+@Composable
+private fun SwipeHint() {
+    val c = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.SwipeLeft, null, tint = badColor(), modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Hide", color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
+        Text("Save", color = c.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Filled.SwipeRight, null, tint = Accent, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -338,17 +327,23 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val c = MaterialTheme.colorScheme
     val pill = RoundedCornerShape(50)
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(pill).background(c.surfaceContainer).border(1.dp, c.outline, pill).padding(4.dp),
+    BoxWithConstraints(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().glass(pill, alpha = 0.7f).padding(4.dp),
     ) {
-        options.forEachIndexed { i, label ->
-            val sel = i == selected
-            Box(
-                Modifier.weight(1f).height(42.dp).clip(pill)
-                    .then(if (sel) Modifier.background(Accent.copy(alpha = 0.16f)).border(1.5.dp, Accent, pill) else Modifier)
-                    .clickable { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (sel) Accent else c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+        val w = maxWidth / options.size
+        val x by androidx.compose.animation.core.animateDpAsState(w * selected,
+            androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f), label = "seg")
+        // The highlight slides between options instead of jumping.
+        Box(Modifier.offset(x = x).width(w).height(42.dp).clip(pill).background(Accent.copy(alpha = 0.16f)).border(1.5.dp, Accent, pill))
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, label ->
+                val sel = i == selected
+                val press = rememberPress(squeeze = 0.94f) { onSelect(i) }
+                Box(
+                    Modifier.weight(1f).then(press.scale).height(42.dp).clip(pill).then(press.click),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, color = if (sel) Accent else c.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
+            }
         }
     }
 }
@@ -360,28 +355,30 @@ fun SavedScreen(events: List<Event>, f: FeedCtx) {
     val now = System.currentTimeMillis()
     val u = f.user
     val all = u.kept.mapNotNull { byId[it] }
-    val going = all.filter { it.id in u.going && !isOver(it, now) }.sortedBy { it.startMs ?: Long.MAX_VALUE }
-    val saved = all.filter { it.id !in u.going && !isOver(it, now) }.sortedBy { it.startMs ?: Long.MAX_VALUE }
+    var sort by ListPrefs.savedSort
+    val going = sortEvents(all.filter { it.id in u.going && !isOver(it, now) }, sort, f)
+    val saved = sortEvents(all.filter { it.id !in u.going && !isOver(it, now) }, sort, f)
     val past = all.filter { isOver(it, now) }.sortedByDescending { it.startMs ?: 0 }
     val attended = past.filter { it.id in u.going }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
         item {
             TopBar("Saved", "Events you want to come back to")
             Segmented(listOf("Saved", "Going", "Road map", "Past"), tab) { tab = it }
+            if (tab <= 1) SortFilterBar(sort, { sort = it }, null, {}, emptyList(), f, 0)
         }
         when (tab) {
             0 -> {
                 if (saved.isEmpty()) item { EmptyState(Icons.Filled.FavoriteBorder, "Nothing saved yet", "Tap the heart on any event, or swipe right in For you.") }
-                items(saved, key = { "s" + it.id }) { f.Card(it) }
+                items(saved, key = { "s" + it.id }) { Box(Modifier.animateItem()) { f.Card(it) } }
             }
             1 -> {
-                if (going.isEmpty()) item { EmptyState(Icons.Filled.EventAvailable, "Not going to anything yet", "Mark an event as Going from its page. You'll get a reminder the day before.") }
-                items(going, key = { "g" + it.id }) { f.Card(it) }
+                if (going.isEmpty()) item { EmptyState(Icons.Filled.EventAvailable, "Not going to anything yet", "Tap Going on an event's page. You'll get a reminder the day before.") }
+                items(going, key = { "g" + it.id }) { Box(Modifier.animateItem()) { f.Card(it) } }
             }
             2 -> item { RoadMap(going, saved, f) }
             else -> {
                 item { StreakCard(attended) }
-                if (past.isEmpty()) item { EmptyState(Icons.Filled.History, "No past events", "Events you saved or went to move here once they're over.") }
+                if (past.isEmpty()) item { EmptyState(Icons.Filled.History, "No past events", "Events you saved or attended move here once they're over.") }
                 items(past, key = { "p" + it.id }) { e ->
                     Column {
                         f.Card(e)
@@ -407,7 +404,7 @@ private fun RoadMap(going: List<Event>, saved: List<Event>, f: FeedCtx) {
     val weeks = java.time.temporal.ChronoUnit.WEEKS.between(today, season)
     GradientCard {
         Text("Road to internship season", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = c.onSurface)
-        Hint("$weeks weeks until May ${season.year}, when most summer internships start.")
+        Hint("${if (weeks == 1L) "1 week" else "$weeks weeks"} until May ${season.year}, when most summer internships start.")
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag("${going.count { (it.startMs ?: Long.MAX_VALUE) < seasonMs }} going", Accent, Icons.Filled.CheckCircle)
@@ -422,10 +419,10 @@ private fun RoadMap(going: List<Event>, saved: List<Event>, f: FeedCtx) {
                 lastMonth = m
                 Text(m, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.onBackground, modifier = Modifier.padding(start = 34.dp, top = 12.dp, bottom = 4.dp))
             }
-            TimelineStop(done = e.id in f.user.going, title = e.title, sub = whenText(e) + (if (e.id in f.user.going) " · going" else " · saved")) { f.onOpen(e) }
+            TimelineStop(done = e.id in f.user.going, title = e.title, sub = whenText(e) + (if (e.id in f.user.going) " · Going" else " · Saved")) { f.onOpen(e) }
         }
         TimelineStop(done = false, title = "Internship season", sub = "May to August ${season.year}", last = true, flag = true) {}
-        if (stops.isEmpty()) Hint("Save or mark events as Going and they'll appear on your road map.", Modifier.padding(top = 10.dp))
+        if (stops.isEmpty()) Hint("Events you save or mark as Going appear on your road map.", Modifier.padding(top = 10.dp))
     }
 }
 
@@ -461,13 +458,13 @@ private fun StreakCard(attended: List<Event>) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (streak == 1) "1-week streak" else "$streak-week streak", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
-                Hint("${attended.size} event${if (attended.size == 1) "" else "s"} attended. Go to one a week to keep it going.")
+                Hint("${attended.size} ${if (attended.size == 1) "event" else "events"} attended. Go to one each week to keep your streak.")
             }
         }
     }
 }
 
-/** A ready-made résumé line for an event the user went to, with a copy button. */
+/** A ready-made résumé line for an event the user attended, with a copy button. */
 @Composable
 private fun CvLineBox(e: Event) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -482,7 +479,7 @@ private fun CvLineBox(e: Event) {
         Spacer(Modifier.width(8.dp))
         Text(sg.eventradar.core.CvLines.line(e), style = MaterialTheme.typography.bodySmall, color = c.onSurface, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
         TextButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(sg.eventradar.core.CvLines.line(e))); copied = true }) {
-            Text(if (copied) "Copied" else "Copy CV line", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(if (copied) "Copied" else "Copy résumé line", color = Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
     }
 }
@@ -494,8 +491,8 @@ fun PlacesScreen(events: List<Event>, f: FeedCtx, onBack: () -> Unit) {
     val groups = remember(events, f.user) { Venues.group(events.filter { f.inFeed(it, now) && f.match(it) >= CareerScorer.GOOD }) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item { TopBar("Places", "Where career events are happening, busiest first", onBack = onBack) }
-        if (groups.isEmpty()) item { EmptyState(Icons.Filled.Place, "No places yet", "Venues appear here once in-person events are found.") }
+        item { TopBar("Places", "Where career events happen, busiest first", onBack = onBack) }
+        if (groups.isEmpty()) item { EmptyState(Icons.Filled.Place, "No places yet", "Venues appear here once Eventually finds in-person events.") }
         items(groups, key = { it.name }) { g ->
             val expanded = open == g.name
             MCard(Modifier.padding(horizontal = 16.dp, vertical = 5.dp), onClick = { open = if (expanded) null else g.name }) {
@@ -504,7 +501,7 @@ fun PlacesScreen(events: List<Event>, f: FeedCtx, onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(g.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOfNotNull(g.area, "${g.events.size} upcoming").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Accent)
+                        Text(listOfNotNull(g.area, if (g.events.size == 1) "1 upcoming event" else "${g.events.size} upcoming events").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Accent)
                     }
                     CircleButton(Icons.Filled.Map, "Open in Maps") { openMaps(ctx, g.name + " Singapore") }
                 }
