@@ -98,3 +98,51 @@ class PersonalScoringTest {
         assertTrue(Personal.match(e, cs).score >= CareerScorer.GOOD, "match ${Personal.match(e, cs)}")
     }
 }
+
+/** The same guarantees for every kind of student, not just one profile. */
+class EveryProfileTest {
+    private val degrees = listOf(
+        "Computer Science", "Computer Engineering", "Data Science and Artificial Intelligence", "Information Systems",
+        "Information Engineering and Media", "Electrical and Electronic Engineering", "Mechanical Engineering",
+        "Business", "Business Analytics", "Accountancy", "Economics", "Mathematical Sciences", "Physics",
+        "Biological Sciences", "Communication Studies", "Psychology", "Law", "Medicine", "Architecture", "History",
+        "Sociology", "Environmental Science", "Nursing", "Design and Artificial Intelligence", "Urban Science", null,
+    )
+    private val unis = listOf("Nanyang Technological University (NTU)", "National University of Singapore (NUS)",
+        "Singapore University of Technology and Design (SUTD)", null)
+    private val interestSets = listOf(emptySet(), setOf(GainType.COMPETITION), setOf(GainType.HIRING), setOf(GainType.NETWORKING, GainType.CREDITS), GainType.entries.toSet())
+    private val timeSets = listOf(emptySet(), setOf(TimeSlot.WEEKDAY_DAY), setOf(TimeSlot.WEEKDAY_EVENING), setOf(TimeSlot.WEEKEND), TimeSlot.entries.toSet())
+
+    private fun profiles() = sequence {
+        for (d in degrees) for (u in unis) for (i in interestSets) for (t in timeSets) for (y in listOf(1, 4))
+            yield(Profile(university = u, yearOfStudy = y, course = d, interests = i, freeTimes = t))
+        yield(Profile())
+    }
+
+    private fun ev(title: String, desc: String, src: String, start: Long) =
+        CareerScorer.score(Event(id = title, title = title, description = desc, url = "https://x/$title", startMs = start,
+            sources = listOf(SourceHit(src, src, "https://x", 0))))
+
+    private val sat = 1_800_403_200_000L
+    private val leisure = listOf(
+        ev("Forest & Mud: Dover -> Clementi", "Join us for a muddy trek through Dover Forest to Clementi Forest. Challenge yourself and meet our community of nature lovers! Prizes for the muddiest shoes. Members only.", "meetup", sat),
+        ev("Community gardening morning", "Green thumbs welcome! Learn to grow herbs with our friendly community. Workshop materials provided.", "meetup", sat),
+        ev("Sunday hike and brunch", "Easy hike, then brunch together. Meet new friends!", "meetup", sat),
+        ev("New Mums Sing", "Singing group for new mums and babies.", "meetup", sat),
+    )
+    private val hackAndRoll = ev("Hack&Roll 2027", "", "watchlist", sat)
+
+    @Test fun leisureNeverShowsForAnyone() {
+        for (p in profiles()) for (e in leisure) {
+            val m = Personal.match(e, p)
+            assertTrue(m.score < CareerScorer.MIN_SHOWN, "${e.title} scored ${m.score} for ${p.course}/${p.interests}/${p.freeTimes}: ${m.reasons}")
+        }
+    }
+
+    @Test fun flagshipAlwaysNearTheTop() {
+        for (p in profiles()) {
+            val m = Personal.match(hackAndRoll, p)
+            assertTrue(m.score >= CareerScorer.TOP, "Hack&Roll scored ${m.score} for ${p.course}/${p.interests}/${p.freeTimes}: ${m.reasons}")
+        }
+    }
+}
