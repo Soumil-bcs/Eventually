@@ -93,7 +93,7 @@ object CareerScorer {
     )
 
     /** Selling or MLM patterns that are not worth a student's time. */
-    private val spamRegex = Regex("\\b(get rich|passive income|financial freedom|forex signals|mlm|wealth seminar|property investment seminar|trading secrets)\\b", RegexOption.IGNORE_CASE)
+    private val spamRegex = Regex("\\b(get rich|passive income|financial freedom|forex signals|mlm|wealth seminar|property investment seminar|trading secrets|unfranchise|amway|network marketing|multi-level marketing|be your own boss|ubp)\\b", RegexOption.IGNORE_CASE)
 
     fun score(e: Event): Event {
         val title = e.title
