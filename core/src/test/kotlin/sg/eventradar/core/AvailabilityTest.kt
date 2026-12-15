@@ -42,3 +42,24 @@ class AvailabilityTest {
         assertFalse(AlertRules().accepts(e.copy(registration = RegStatus.SOLD_OUT), null, null))
     }
 }
+
+class DontMissTest {
+    private val day = 86_400_000L
+    private val now = 1_800_000_000_000L
+    private fun ev(title: String, desc: String = "", inDays: Int = 30, reg: RegStatus = RegStatus.OPEN) =
+        CareerScorer.score(Event(id = title, title = title, description = desc, url = "https://x/$title", startMs = now + inDays * day, registration = reg))
+
+    @Test fun hackathonFarAwayCounts() {
+        assertTrue(DontMiss.matches(ev("Hack&Roll 2027 hackathon", "24-hour hackathon for university students, prizes"), now))
+    }
+
+    @Test fun limitedSeatsTalkCounts() {
+        assertTrue(DontMiss.matches(ev("Careers in AI: talk by Google engineers", "Limited seats, first come first served. Hiring interns."), now))
+    }
+
+    @Test fun soonOrFullOrPlainDoNotCount() {
+        assertFalse(DontMiss.matches(ev("Hack&Roll 2027 hackathon", "hackathon prizes", inDays = 2), now))
+        assertFalse(DontMiss.matches(ev("Hack&Roll 2027 hackathon", "hackathon prizes", reg = RegStatus.SOLD_OUT), now))
+        assertFalse(DontMiss.matches(ev("Careers in AI: talk by Google engineers", "Hiring interns."), now))
+    }
+}

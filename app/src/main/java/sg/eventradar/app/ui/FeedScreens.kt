@@ -80,7 +80,8 @@ class FeedCtx(
 }
 
 @Composable
-fun FeedCtx.Card(e: Event) = EventCard(e, match(e), isNew(e, user), e.id in user.kept, status(e), { onOpen(e) }, { onToggleSave(e) }, travel(e))
+fun FeedCtx.Card(e: Event, showFound: Boolean = false, note: String? = null) =
+    EventCard(e, match(e), isNew(e, user), e.id in user.kept, status(e), { onOpen(e) }, { onToggleSave(e) }, travel(e), showFound, note)
 
 /** Swipe right to save, left to hide. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +155,7 @@ fun DiscoverScreen(
 ) {
     var calendar by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var sort by ListPrefs.discoverSort
+    val sort = runCatching { SortBy.valueOf(f.user.discoverSort) }.getOrDefault(SortBy.DATE)
     var filter by ListPrefs.discoverFilter
     var monthKey by rememberSaveable { mutableStateOf(YearMonth.now(SGT).toString()) }
     var dayKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,7 +186,7 @@ fun DiscoverScreen(
     val scope = rememberCoroutineScope()
     val showTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 6 } }
 
-    Box(Modifier.fillMaxSize()) {
+    BelowStatusBar {
         LazyColumn(state = listState, contentPadding = PaddingValues(bottom = BottomSpace)) {
             item {
                 TopBar("Discover", "${filtered.size} career events · updated ${ago(lastRunMs)}") {
@@ -195,7 +196,8 @@ fun DiscoverScreen(
                 }
                 SearchBox(query) { query = it }
                 Segmented(listOf("List", "Calendar"), if (calendar) 1 else 0) { calendar = it == 1 }
-                SortFilterBar(sort, { sort = it }, filter, { filter = it }, inFeed, f, filtered.size)
+                PermissionsBanner()
+                SortFilterBar(sort, { s -> Repo.updateUser { it.copy(discoverSort = s.name) } }, filter, { filter = it }, inFeed, f, filtered.size)
             }
             if (calendar) {
                 item {
@@ -271,7 +273,7 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
         events.filter { now - it.firstSeenMs < 7 * DAY && !isOver(it, now) && Repo.wanted(it, f.user, f.profile) }
     }
     val picks = remember(all, sort, filter) { sortEvents(all.filter { filter.accepts(it, f) }, sort, f) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
+    BelowStatusBar { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
         item {
             TopBar("For you", if (picks.size == 1) "1 pick this week" else "${picks.size} picks this week") {
                 CircleButton(Icons.Filled.Tune, "Change what you're sent", onClick = onEditPrefs)
@@ -305,6 +307,45 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
                 items(list, key = { "fy" + it.id }) { e -> Box(Modifier.animateItem()) { pickCard(e) } }
             }
         } else items(picks, key = { "fy" + it.id }) { e -> Box(Modifier.animateItem()) { pickCard(e) } }
+    } }
+}
+
+/**
+ * Don't miss: important events with limited places or an application step, newest found first,
+ * as long as you can still get in. Made for things like Hack&Roll that open months ahead.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DontMissScreen(events: List<Event>, f: FeedCtx) {
+    val now = System.currentTimeMillis()
+    val list = remember(events, f.user, f.profile, f.matches) {
+        events.filter { !isOver(it, now) && Repo.wanted(it, f.user, f.profile) && sg.eventradar.core.DontMiss.matches(it, now) }
+            .sortedWith(compareByDescending<Event> { it.firstSeenMs }.thenByDescending { f.match(it) })
+    }
+    val groups = list.groupBy { e ->
+        val age = (now - e.firstSeenMs) / DAY
+        when { age < 1 -> "Found today"; age < 7 -> "Found this week"; else -> "Found earlier and still open" }
+    }
+    BelowStatusBar {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
+            item {
+                TopBar("Don't miss", if (list.size == 1) "1 event to apply for early" else "${list.size} events to apply for early")
+                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Bolt, null, tint = Accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Hint("Limited places, deadlines and competitions, newest first")
+                }
+            }
+            if (list.isEmpty()) item {
+                EmptyState(Icons.Filled.Bolt, "Nothing urgent right now", "Hackathons and events with limited places appear here the moment they're found.")
+            }
+            groups.forEach { (title, items) ->
+                stickyHeader(key = "dm$title") { DayHeader(title, items.size, Icons.Filled.Radar) }
+                items(items, key = { "dm" + it.id }) { e ->
+                    Box(Modifier.animateItem()) { f.Card(e, showFound = true, note = sg.eventradar.core.DontMiss.reason(e, now)) }
+                }
+            }
+        }
     }
 }
 
@@ -360,7 +401,7 @@ fun SavedScreen(events: List<Event>, f: FeedCtx) {
     val saved = sortEvents(all.filter { it.id !in u.going && !isOver(it, now) }, sort, f)
     val past = all.filter { isOver(it, now) }.sortedByDescending { it.startMs ?: 0 }
     val attended = past.filter { it.id in u.going }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
+    BelowStatusBar { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
         item {
             TopBar("Saved", "Events you want to come back to")
             Segmented(listOf("Saved", "Going", "Road map", "Past"), tab) { tab = it }
@@ -390,7 +431,7 @@ fun SavedScreen(events: List<Event>, f: FeedCtx) {
                 }
             }
         }
-    }
+    } }
 }
 
 /** Upcoming saved and Going events on a line that ends at internship season. */

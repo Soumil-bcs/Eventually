@@ -40,6 +40,8 @@ import sg.eventradar.app.data.Repo
 import sg.eventradar.app.data.ThemeMode
 import sg.eventradar.app.data.UserState
 import sg.eventradar.app.data.NewAlertMode
+import sg.eventradar.app.data.CheckMode
+import androidx.compose.animation.togetherWith
 import sg.eventradar.app.work.RefreshWorker
 import sg.eventradar.core.CareerScorer
 import sg.eventradar.core.GainType
@@ -52,7 +54,7 @@ const val GMAIL_FILTER = "from:(luma.com OR lu.ma OR eventbrite OR meetup.com OR
 
 enum class SettingsPage(val title: String) {
     APPEARANCE("Appearance"), NOTIFICATIONS("Notifications"), DETAILS("Your details"), LOOKING("What you're looking for"),
-    EMAIL("Event emails"), SOURCES("Sources"), PRIVACY("Privacy, backup and data"), HELP("Help"),
+    EMAIL("Event emails"), SOURCES("Sources"), PERMISSIONS("Phone permissions"), PRIVACY("Privacy, backup and data"), HELP("Help"),
 }
 
 @Composable
@@ -65,6 +67,16 @@ fun SettingsScreen(
     mail: MailAccount?,
     refreshing: Boolean,
 ) {
+    // Sub-pages slide in from the right and back out, instead of switching instantly.
+    androidx.compose.animation.AnimatedContent(
+        targetState = page, label = "settings",
+        transitionSpec = {
+            val forward = targetState != null
+            val spring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.88f, stiffness = 340f)
+            (androidx.compose.animation.slideInHorizontally(spring) { if (forward) it / 3 else -it / 3 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(spring) { if (forward) -it / 5 else it / 5 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)))
+        },
+    ) { page ->
     when (page) {
         null -> SettingsHome(onPage, engine, user, profile, mail)
         SettingsPage.APPEARANCE -> SubPage(page, onPage) { AppearancePage(user) }
@@ -80,6 +92,11 @@ fun SettingsScreen(
         SettingsPage.EMAIL -> SubPage(page, onPage) { EmailPage(mail, user) }
         SettingsPage.SOURCES -> SourcesPage(engine, user, refreshing) { onPage(null) }
         SettingsPage.PRIVACY -> SubPage(page, onPage) { PrivacyPage(profile) }
+        SettingsPage.PERMISSIONS -> SubPage(page, onPage) {
+            Hint("Each one is optional. You can change them here at any time.", Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+            Spacer(Modifier.height(6.dp))
+            PermissionsList()
+        }
         SettingsPage.HELP -> SubPage(page, onPage) {
             MCard(Modifier.padding(horizontal = 16.dp)) { Legend() }
             Spacer(Modifier.height(12.dp))
@@ -87,6 +104,7 @@ fun SettingsScreen(
                 SettingRow(Icons.Filled.Replay, "Run the setup again", "Answer the first-time questions again", onClick = { Repo.updateUser { it.copy(onboarded = false) } })
             }
         }
+    }
     }
 }
 
@@ -102,6 +120,7 @@ private fun SubPage(page: SettingsPage, onPage: (SettingsPage?) -> Unit, content
 
 @Composable
 private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, user: UserState, profile: Profile, mail: MailAccount?) {
+    val ctx = LocalContext.current
     val sources = Repo.sources()
     val working = sources.count { s -> s.enabled && engine.statuses[s.id]?.let { it.lastError == null && it.lastCount > 0 } == true }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -137,6 +156,10 @@ private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, u
         }
         SectionHeader(Icons.Filled.Shield, "Privacy and help")
         Group {
+            SettingRow(Icons.Filled.AdminPanelSettings, "Phone permissions",
+                remember(rememberPermTick()) { Perms.missing(ctx) }.let { if (it == 0) "All allowed" else if (it == 1) "1 is off" else "$it are off" },
+                onClick = { onPage(SettingsPage.PERMISSIONS) })
+            RowDivider()
             SettingRow(Icons.Filled.Lock, "Privacy, backup and data", if (Repo.backup.value != null) "Backing up to a folder" else "Everything stays on this phone", onClick = { onPage(SettingsPage.PRIVACY) })
             RowDivider()
             SettingRow(Icons.AutoMirrored.Filled.HelpOutline, "Help", "What the numbers and tags mean", onClick = { onPage(SettingsPage.HELP) })
@@ -218,6 +241,10 @@ private fun NotificationsPage(user: UserState) {
     Group {
         ToggleRow(Icons.Filled.Notifications, "Notifications", "Turn every Eventually notification on or off", user.notificationsOn) { on -> Repo.updateUser { it.copy(notificationsOn = on) } }
     }
+    SectionHeader(Icons.Filled.Bolt, "Don't miss")
+    Group {
+        ToggleRow(Icons.Filled.Bolt, "Apply-early alerts", "Hackathons and events with limited places or deadlines, the moment they're found", user.dontMissAlerts) { on -> Repo.updateUser { it.copy(dontMissAlerts = on) } }
+    }
     SectionHeader(Icons.Filled.FiberNew, "New events")
     Column(Modifier.padding(horizontal = 16.dp)) { NewAlertModePicker(user) }
     if (user.newAlertMode == NewAlertMode.DAILY) {
@@ -280,9 +307,21 @@ private fun NotificationsPage(user: UserState) {
         RowDivider()
         ToggleRow(Icons.Filled.EventAvailable, "The day before events you're going to", null, user.remindersOn) { on -> Repo.updateUser { it.copy(remindersOn = on) } }
     }
-    val pm = ctx.getSystemService(PowerManager::class.java)
-    if (pm != null && !pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
-        SectionHeader(Icons.Filled.BatteryAlert, "Background checks")
+    SectionHeader(Icons.Filled.BatterySaver, "Background checks")
+    Group {
+        CheckMode.entries.forEachIndexed { i, m ->
+            if (i > 0) RowDivider()
+            SettingRow(null, m.label, m.about, onClick = {
+                Repo.updateUser { it.copy(checkMode = m) }; RefreshWorker.schedule(ctx)
+            }, trailing = {
+                RadioButton(user.checkMode == m, { Repo.updateUser { it.copy(checkMode = m) }; RefreshWorker.schedule(ctx) },
+                    colors = RadioButtonDefaults.colors(selectedColor = Accent))
+            })
+        }
+    }
+    Hint("Checks also slow down by themselves on mobile data and in battery saver, and pause when the battery is low. Opening the app always checks straight away.",
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    if (!Perms.background(ctx)) {
         MCard(Modifier.padding(horizontal = 16.dp)) {
             Text("Samsung may pause Eventually", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Hint("Allow it to run in the background so new events are found on time. Also open your phone's Settings › Battery › Background usage limits and make sure Eventually isn't in “Sleeping apps”.")

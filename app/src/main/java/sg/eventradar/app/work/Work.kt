@@ -47,10 +47,21 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     companion object {
         private val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-        /** Every 15 minutes, the shortest interval Android allows for background work. */
+        /**
+         * Runs at the chosen interval, only with a connection and never when the battery is low.
+         * Android also batches it with other apps' work, so the phone wakes up less.
+         */
         fun schedule(context: Context) {
-            val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).setConstraints(net).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("radar", ExistingPeriodicWorkPolicy.KEEP, req)
+            val mode = Repo.user.value.checkMode
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+            val req = PeriodicWorkRequestBuilder<RefreshWorker>(mode.minutes, TimeUnit.MINUTES, (mode.minutes / 3).coerceAtLeast(5), TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("radar", ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
         fun runNow(context: Context, force: Boolean) {
@@ -67,6 +78,7 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 object Notifier {
     const val CH_NEW = "daily_picks"
     const val CH_REMIND = "reminders"
+    const val CH_EARLY = "dont_miss"
     const val EXTRA_EVENT = "event_id"
 
     fun createChannels(context: Context) {
@@ -74,6 +86,9 @@ object Notifier {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_NEW, "New events", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "New events that match you"
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_EARLY, "Don't miss", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Important events with limited places, sent the moment they're found"
         })
         nm.createNotificationChannel(NotificationChannel(CH_REMIND, "Reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Saved events: registration opening, places, cancellations and the day before"
@@ -129,10 +144,18 @@ object Notifier {
             return
         }
 
+        // Don't miss: important limited-place events, straight away, whatever the daily setting.
+        val early = if (user.dontMissAlerts) newEvents.filter { sg.eventradar.core.DontMiss.matches(it) && Repo.wanted(it) } else emptyList()
+        if (canPost) early.sortedByDescending { Personal.match(it, profile).score }.take(3).forEach { e ->
+            post(context, nm, ("e" + e.id).hashCode(), CH_EARLY, "Apply early: ${e.title}",
+                listOfNotNull(sg.eventradar.core.DontMiss.reason(e), meta(e)).joinToString("\n"), open(context, e.id, ("e" + e.id).hashCode()))
+        }
+        val earlyIds = early.map { it.id }.toSet()
+
         when (user.newAlertMode) {
             // One notification for each new event that passes the user's rules, as soon as it's found.
             NewAlertMode.EACH -> {
-                val picks = newEvents.filter { Repo.alertable(it) }.sortedByDescending { Personal.match(it, profile).score }
+                val picks = newEvents.filter { it.id !in earlyIds && Repo.alertable(it) }.sortedByDescending { Personal.match(it, profile).score }
                 if (canPost) {
                     picks.take(4).forEach { e -> post(context, nm, e.id.hashCode(), CH_NEW, e.title, meta(e), open(context, e.id, e.id.hashCode())) }
                     if (picks.size > 4) post(context, nm, 4, CH_NEW, "${picks.size - 4} more new events for you", picks.drop(4).take(3).joinToString(" · ") { it.title }, openTab(context, "foryou", 4))

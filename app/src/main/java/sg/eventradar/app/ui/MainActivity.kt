@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -151,40 +152,17 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         onSwiped = { if (!user.swipeHintSeen) Repo.updateUser { it.copy(swipeHintSeen = true) } },
     )
 
-    val detail = detailId?.let { engine.events[it] }
-    if (detail != null) {
-        BackHandler { setDetail(null) }
-        DetailScreen(
-            e = detail, user = user, match = matches[detail.id], eligibility = eligibility[detail.id],
-            hasProfile = !profile.isEmpty,
-            travelMinutes = sg.eventradar.core.Travel.minutes(detail, profile.university),
-            onBack = { setDetail(null) },
-            onToggleSaved = { toggleSaved(detail.id) },
-            onToggleGoing = {
-                Repo.updateUser { u -> if (detail.id in u.going) u.copy(going = u.going - detail.id) else u.copy(going = u.going + detail.id, interested = u.interested + detail.id) }
-            },
-            onHide = { Repo.updateUser { it.copy(hidden = it.hidden + detail.id) } },
-            onTogglePrep = { i ->
-                Repo.updateUser { u ->
-                    val cur = u.prepDone[detail.id] ?: emptySet()
-                    u.copy(prepDone = u.prepDone + (detail.id to if (i in cur) cur - i else cur + i))
-                }
-            },
-            onEditProfile = { setDetail(null); tab = "settings"; settingsPage = SettingsPage.DETAILS },
-        )
-        return
-    }
-    if (places) {
-        BackHandler { places = false }
-        PlacesScreen(events, feed) { places = false }
-        return
-    }
     BackHandler(enabled = tab == "settings" && settingsPage != null) { settingsPage = null }
     BackHandler(enabled = tab != "discover" && settingsPage == null) { tab = "discover" }
 
     // The badge only counts picks from the last daily notification, and clears once For you is opened.
     LaunchedEffect(tab, user.forYouBadge) { if (tab == "foryou" && user.forYouBadge > 0) Repo.updateUser { it.copy(forYouBadge = 0) } }
     val haze = remember { dev.chrisbanes.haze.HazeState() }
+    // Badge: Don't miss events found in the last 3 days that haven't been opened yet.
+    val dontMissNew = remember(engine, user.opened, user.hidden) {
+        val now = System.currentTimeMillis()
+        events.count { now - it.firstSeenMs < 3 * 86_400_000L && it.id !in user.opened && Repo.wanted(it, user, profile) && sg.eventradar.core.DontMiss.matches(it, now) }
+    }
     CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
         // Pages fade and settle into place instead of snapping; the bar below blurs whatever scrolls under it.
@@ -201,6 +179,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
             Box(Modifier.fillMaxSize()) {
                 when (t) {
                     "foryou" -> ForYouScreen(events, feed) { tab = "settings"; settingsPage = SettingsPage.NOTIFICATIONS }
+                    "early" -> DontMissScreen(events, feed)
                     "saved" -> SavedScreen(events, feed)
                     "settings" -> SettingsScreen(settingsPage, { settingsPage = it }, engine, user, profile, mail, refreshing)
                     else -> DiscoverScreen(events, feed, refreshing, engine.lastRunMs,
@@ -213,12 +192,59 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
             listOf(
                 NavItem("discover", "Discover", Icons.Filled.Explore),
                 NavItem("foryou", "For you", Icons.Filled.AutoAwesome, user.forYouBadge),
+                NavItem("early", "Don't miss", Icons.Filled.Bolt, dontMissNew),
                 NavItem("saved", "Saved", Icons.Filled.Favorite),
                 NavItem("settings", "Settings", Icons.Filled.Settings),
             ),
             tab, { tab = it; if (it == "settings") settingsPage = null },
             Modifier.align(Alignment.BottomCenter),
         )
+        // Places and event pages slide in over the tabs, so the list underneath keeps its place.
+        androidx.compose.animation.AnimatedVisibility(visible = places, enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f)) { it / 3 } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f), initialScale = 0.96f), exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { it / 4 } +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                if (!LocalAmoled.current) BlobBackground()
+                BackHandler(enabled = detailId == null) { places = false }
+                PlacesScreen(events, feed) { places = false }
+            }
+        }
+        val detail = detailId?.let { engine.events[it] }
+        // Keep showing the last event while its page slides away.
+        val lastDetailId = remember { mutableStateOf<String?>(null) }
+        androidx.compose.runtime.SideEffect { if (detailId != null) lastDetailId.value = detailId }
+        val lastDetail = detail ?: lastDetailId.value?.let { engine.events[it] }
+        androidx.compose.animation.AnimatedVisibility(visible = detail != null, enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f)) { it / 3 } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 320f), initialScale = 0.96f), exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { it / 4 } +
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) {
+            val d = lastDetail ?: return@AnimatedVisibility
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                if (!LocalAmoled.current) BlobBackground()
+                BackHandler(enabled = detail != null) { setDetail(null) }
+                DetailScreen(
+                    e = d, user = user, match = matches[d.id], eligibility = eligibility[d.id],
+                    hasProfile = !profile.isEmpty,
+                    travelMinutes = sg.eventradar.core.Travel.minutes(d, profile.university),
+                    onBack = { setDetail(null) },
+                    onToggleSaved = { toggleSaved(d.id) },
+                    onToggleGoing = {
+                        val going = d.id in user.going
+                        Repo.updateUser { u -> if (going) u.copy(going = u.going - d.id) else u.copy(going = u.going + d.id, interested = u.interested + d.id) }
+                        if (!going && user.autoCalendar && d.id !in user.calendarIds) sg.eventradar.app.data.PhoneCalendar.toggle(ctx, d)
+                    },
+                    onHide = { Repo.updateUser { it.copy(hidden = it.hidden + d.id) } },
+                    onTogglePrep = { i ->
+                        Repo.updateUser { u ->
+                            val cur = u.prepDone[d.id] ?: emptySet()
+                            u.copy(prepDone = u.prepDone + (d.id to if (i in cur) cur - i else cur + i))
+                        }
+                    },
+                    onEditProfile = { setDetail(null); tab = "settings"; settingsPage = SettingsPage.DETAILS },
+                )
+            }
+        }
         }
     }
 }

@@ -53,6 +53,7 @@ private val STEPS = listOf(
     IntroStep(Icons.Filled.Interests, "What are you looking for?", "Your picks are based on this.", skippable = true),
     IntroStep(Icons.Filled.Schedule, "When are you free?", "You'll get fewer picks for times you're busy.", skippable = true),
     IntroStep(Icons.Filled.NotificationsActive, "Notifications", "Choose how you hear about new events."),
+    IntroStep(Icons.Filled.AdminPanelSettings, "Phone permissions", "Each one is optional, and you can change them later in Settings."),
 )
 
 /** First-run setup. Answers are saved encrypted on the phone as you go, and can be changed in Settings. */
@@ -128,15 +129,8 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                         6 -> {
                             NewAlertModePicker(user)
                             Hint("You can choose which kinds of events and topics to hear about in Settings.", Modifier.padding(top = 10.dp))
-                            Spacer(Modifier.height(12.dp))
-                            if (Build.VERSION.SDK_INT >= 33) SecondaryButton("Allow notifications", Modifier.fillMaxWidth(), icon = Icons.Filled.Notifications) {
-                                notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            SecondaryButton("Allow checks in the background", Modifier.fillMaxWidth(), icon = Icons.Filled.BatteryChargingFull) {
-                                runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))) }
-                            }
                         }
+                        7 -> PermissionsList()
                     }
                 }
                 Spacer(Modifier.height(24.dp))
