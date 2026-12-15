@@ -29,7 +29,11 @@ import sg.eventradar.core.SourceConfig
 import java.io.File
 
 @Serializable
-enum class ThemeMode(val label: String) { SYSTEM("Follow system"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED black") }
+enum class ThemeMode(val label: String) { SYSTEM("Same as my phone"), LIGHT("Light"), DARK("Dark"), AMOLED("Pure black") }
+
+/** How the user hears about newly found events. */
+@Serializable
+enum class NewAlertMode { DAILY, EACH, NONE }
 
 /** What the user has done in the app. Stored on the phone only. */
 @Serializable
@@ -65,6 +69,14 @@ data class UserState(
     val mailEventsFound: Int = 0,
     /** Picks from the last daily notification that the user hasn't looked at yet (badge on For you). */
     val forYouBadge: Int = 0,
+    val newAlertMode: NewAlertMode = NewAlertMode.DAILY,
+    val alertRules: sg.eventradar.core.AlertRules = sg.eventradar.core.AlertRules(),
+    /** Saved events: almost full, now fully booked, or places opened up again. */
+    val savedSeatAlerts: Boolean = true,
+    val savedCancelAlerts: Boolean = true,
+    /** Show events that are fully booked or closed in Discover and For you. */
+    val showFull: Boolean = false,
+    val swipeHintSeen: Boolean = false,
 ) {
     val kept: Set<String> get() = interested + going
 }
@@ -274,7 +286,15 @@ object Repo {
         if (e.id in u.hidden) return false
         if (sg.eventradar.core.Personal.match(e, p).score < u.alertMinScore) return false
         if (!u.showIneligible && !p.isEmpty && EligibilityChecker.check(e, p).status == sg.eventradar.core.EligibilityStatus.NOT_ELIGIBLE) return false
+        if (!u.showFull && !sg.eventradar.core.Availability.canBook(e)) return false
         return true
+    }
+
+    /** Would the user want a notification about this new event: wanted, and passes their notification rules. */
+    fun alertable(e: sg.eventradar.core.Event, u: UserState = _user.value, p: Profile = _profile.value): Boolean {
+        if (!wanted(e, u, p)) return false
+        val elig = if (p.isEmpty) null else EligibilityChecker.check(e, p).status
+        return u.alertRules.accepts(e, elig, sg.eventradar.core.Travel.minutes(e, p.university))
     }
 
     fun updateUser(change: (UserState) -> UserState) {
@@ -293,7 +313,7 @@ object Repo {
             val fromMail = checkMail()
             synchronized(this@Repo) { write("engine.json", _engine.value) }
             val fresh = (result.newEvents + fromMail).distinctBy { it.id }
-            Notifier.afterRefresh(context, fresh, _engine.value, result.registrationOpened)
+            Notifier.afterRefresh(context, fresh, _engine.value, result.registrationOpened, result.registrationChanged)
             fresh.size
         } finally {
             _refreshing.value = false

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,6 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.chrisbanes.haze.haze
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
@@ -145,6 +148,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     val feed = FeedCtx(user, profile, matches, eligibility, onOpen = { open(it.id) }, onToggleSave = { toggleSaved(it.id) },
         onHide = { e -> Repo.updateUser { it.copy(hidden = it.hidden + e.id) } },
         onMarkGoing = { e -> Repo.updateUser { it.copy(going = it.going + e.id, interested = it.interested + e.id) } },
+        onSwiped = { if (!user.swipeHintSeen) Repo.updateUser { it.copy(swipeHintSeen = true) } },
     )
 
     val detail = detailId?.let { engine.events[it] }
@@ -152,7 +156,7 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         BackHandler { setDetail(null) }
         DetailScreen(
             e = detail, user = user, match = matches[detail.id], eligibility = eligibility[detail.id],
-            hasProfile = !profile.isEmpty, regFields = profile.registrationFields(),
+            hasProfile = !profile.isEmpty,
             travelMinutes = sg.eventradar.core.Travel.minutes(detail, profile.university),
             onBack = { setDetail(null) },
             onToggleSaved = { toggleSaved(detail.id) },
@@ -180,14 +184,30 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
 
     // The badge only counts picks from the last daily notification, and clears once For you is opened.
     LaunchedEffect(tab, user.forYouBadge) { if (tab == "foryou" && user.forYouBadge > 0) Repo.updateUser { it.copy(forYouBadge = 0) } }
+    val haze = remember { dev.chrisbanes.haze.HazeState() }
+    CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
-        when (tab) {
-            "foryou" -> ForYouScreen(events, feed) { tab = "settings"; settingsPage = SettingsPage.LOOKING }
-            "saved" -> SavedScreen(events, feed)
-            "settings" -> SettingsScreen(settingsPage, { settingsPage = it }, engine, user, profile, mail, refreshing)
-            else -> DiscoverScreen(events, feed, refreshing, engine.lastRunMs,
-                onRefresh = { scope.launch { runCatching { Repo.refresh(ctx, force = false) } } },
-                onPlaces = { places = true })
+        // Pages fade and settle into place instead of snapping; the bar below blurs whatever scrolls under it.
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(220), initialScale = 0.985f)) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))
+            },
+            label = "tabs",
+            modifier = Modifier.fillMaxSize().haze(haze),
+        ) { t ->
+            Box(Modifier.fillMaxSize()) {
+                when (t) {
+                    "foryou" -> ForYouScreen(events, feed) { tab = "settings"; settingsPage = SettingsPage.NOTIFICATIONS }
+                    "saved" -> SavedScreen(events, feed)
+                    "settings" -> SettingsScreen(settingsPage, { settingsPage = it }, engine, user, profile, mail, refreshing)
+                    else -> DiscoverScreen(events, feed, refreshing, engine.lastRunMs,
+                        onRefresh = { scope.launch { runCatching { Repo.refresh(ctx, force = false) } } },
+                        onPlaces = { places = true })
+                }
+            }
         }
         PillNav(
             listOf(
@@ -199,5 +219,6 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
             tab, { tab = it; if (it == "settings") settingsPage = null },
             Modifier.align(Alignment.BottomCenter),
         )
+        }
     }
 }

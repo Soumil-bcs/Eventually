@@ -54,7 +54,7 @@ import java.time.temporal.ChronoUnit
 // ------------------------------------------------------------------ text helpers
 
 fun timeRange(e: Event): String {
-    val s = e.startMs ?: return "Date TBC"
+    val s = e.startMs ?: return "Date to be confirmed"
     if (e.allDay) return "All day"
     val start = Dates.format(s, "h:mm a")
     val end = e.endMs?.let {
@@ -73,10 +73,24 @@ fun dayLabel(ms: Long): String {
     }
 }
 
-/** e.g. "Sat 20 Dec, 6:30 PM". */
+/** For example "Sat 20 Dec, 6:30 PM". */
 fun whenText(e: Event): String {
-    val s = e.startMs ?: return "Date TBC"
+    val s = e.startMs ?: return "Date to be confirmed"
     return Dates.format(s, "EEE d MMM") + if (e.allDay) "" else ", " + Dates.format(s, "h:mm a")
+}
+
+/** "Today", "Tomorrow", "In 5 days": always about when the event happens. */
+fun untilLabel(ms: Long): String {
+    val d = Instant.ofEpochMilli(ms).atZone(SGT).toLocalDate()
+    val days = ChronoUnit.DAYS.between(LocalDate.now(SGT), d)
+    return when {
+        days < 0 -> "Started"
+        days == 0L -> "Today"
+        days == 1L -> "Tomorrow"
+        days < 14 -> "In $days days"
+        days < 60 -> "In ${days / 7} weeks"
+        else -> "In ${days / 30} months"
+    }
 }
 
 fun countdown(ms: Long): String {
@@ -87,8 +101,9 @@ fun countdown(ms: Long): String {
     return when {
         days >= 14 -> "in ${days / 7} weeks"
         days >= 2 -> "in $days days"
-        hours >= 1 -> "in $hours h"
-        else -> "in ${diff / 60_000L} min"
+        hours >= 2 -> "in $hours hours"
+        hours == 1L -> "in 1 hour"
+        else -> "in ${diff / 60_000L} minutes"
     }
 }
 
@@ -97,8 +112,10 @@ fun ago(ms: Long): String {
     val m = (System.currentTimeMillis() - ms) / 60_000L
     return when {
         m < 1 -> "just now"
-        m < 60 -> "$m min ago"
-        m < 48 * 60 -> "${m / 60} h ago"
+        m == 1L -> "1 minute ago"
+        m < 60 -> "$m minutes ago"
+        m < 120 -> "1 hour ago"
+        m < 48 * 60 -> "${m / 60} hours ago"
         else -> "${m / 1440} days ago"
     }
 }
@@ -106,10 +123,10 @@ fun ago(ms: Long): String {
 fun regText(e: Event): String? = when (e.registration) {
     RegStatus.OPEN -> "Registration open"
     RegStatus.NOT_YET_OPEN -> "Registration not open yet"
-    RegStatus.APPROVAL_REQUIRED -> "Apply: host approves guests"
-    RegStatus.NEAR_CAPACITY -> "Almost full" + (e.spotsRemaining?.let { " · $it spots left" } ?: "")
+    RegStatus.APPROVAL_REQUIRED -> "The host approves each guest"
+    RegStatus.NEAR_CAPACITY -> "Almost full" + (e.spotsRemaining?.let { " · $it ${if (it == 1) "place" else "places"} left" } ?: "")
     RegStatus.WAITLIST -> "Waitlist only"
-    RegStatus.SOLD_OUT -> "Full"
+    RegStatus.SOLD_OUT -> "Fully booked"
     RegStatus.CLOSED -> "Registration closed"
     RegStatus.CANCELLED -> "Cancelled"
     RegStatus.UNKNOWN -> null
@@ -187,13 +204,15 @@ fun MCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
+    val press = rememberPress(enabled = onClick != null, squeeze = 0.975f) { onClick?.invoke() }
     Column(
         modifier
+            .then(if (onClick != null) press.scale else Modifier)
             .fillMaxWidth()
             .clip(CardShape)
             .background(c.surfaceContainer)
             .border(1.dp, c.outline, CardShape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) press.click else Modifier)
             .padding(padding),
         content = content,
     )
@@ -220,9 +239,9 @@ fun SectionHeader(icon: ImageVector, title: String, modifier: Modifier = Modifie
 
 @Composable
 fun CircleButton(icon: ImageVector, desc: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
+    val press = rememberPress(squeeze = 0.88f, onClick = onClick)
     Box(
-        modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainer).border(1.dp, c.outline, CircleShape).clickable(onClick = onClick),
+        modifier.then(press.scale).size(44.dp).glass(CircleShape, alpha = 0.7f).then(press.click),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = tint, modifier = Modifier.size(22.dp)) }
 }
@@ -230,7 +249,7 @@ fun CircleButton(icon: ImageVector, desc: String, modifier: Modifier = Modifier,
 @Composable
 fun CircleProgress(modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
-    Box(modifier.size(44.dp).clip(CircleShape).background(c.surfaceContainer).border(1.dp, c.outline, CircleShape), contentAlignment = Alignment.Center) {
+    Box(modifier.size(44.dp).glass(CircleShape, alpha = 0.7f), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Accent)
     }
 }
@@ -269,23 +288,26 @@ fun PillNav(items: List<NavItem>, selected: String, onSelect: (String) -> Unit, 
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .fillMaxWidth()
-            .shadow(14.dp, Pill)
-            .clip(Pill)
-            .background(c.surfaceContainerHigh)
-            .border(1.dp, c.outline, Pill)
+            .shadow(18.dp, Pill, ambientColor = Accent.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.35f))
+            .glass(Pill, fill = c.surfaceContainerHigh, alpha = 0.72f, blur = true)
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val sel = item.key == selected
-            val w by animateFloatAsState(if (sel) 1.9f else 1f, label = "w")
+            val w by animateFloatAsState(if (sel) 1.9f else 1f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.7f, stiffness = 380f), label = "w")
+            val glow by animateFloatAsState(if (sel) 1f else 0f, label = "glow")
+            val press = rememberPress(squeeze = 0.92f) { onSelect(item.key) }
             Row(
                 Modifier
                     .weight(w)
+                    .then(press.scale)
                     .height(50.dp)
                     .clip(Pill)
-                    .then(if (sel) Modifier.background(Accent.copy(alpha = 0.16f)).border(1.5.dp, Accent, Pill) else Modifier)
-                    .clickable { onSelect(item.key) },
+                    .background(Accent.copy(alpha = 0.16f * glow))
+                    .border(1.5.dp, Accent.copy(alpha = glow), Pill)
+                    .then(press.click),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -356,12 +378,14 @@ fun ToggleRow(icon: ImageVector?, title: String, subtitle: String?, checked: Boo
 @Composable
 fun Chip(label: String, selected: Boolean, color: Color = Accent, icon: ImageVector? = null, onClick: () -> Unit) {
     val c = MaterialTheme.colorScheme
+    val press = rememberPress(squeeze = 0.92f, onClick = onClick)
     Row(
         Modifier
+            .then(press.scale)
             .clip(Pill)
             .background(if (selected) color.copy(alpha = 0.16f) else c.surfaceContainer)
             .border(1.dp, if (selected) color else c.outline, Pill)
-            .clickable(onClick = onClick)
+            .then(press.click)
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -526,19 +550,51 @@ fun MatchRing(score: Int, size: Dp = 46.dp) {
     }
 }
 
+/**
+ * The event's own date, drawn as a little desk-calendar page (month band, day, weekday) with
+ * "Today" / "In 5 days" underneath, so it reads as "when it happens", never "when it was found".
+ */
 @Composable
 fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
-    Column(
-        modifier.width(52.dp).clip(RoundedCornerShape(14.dp)).background(Accent.copy(alpha = 0.12f)).padding(vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (ms == null) {
-            Text("TBC", color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
-        } else {
-            Text(Dates.format(ms, "MMM").uppercase(), color = Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            Text(Dates.format(ms, "d"), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-            Text(Dates.format(ms, "EEE").uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+    val c = MaterialTheme.colorScheme
+    val page = RoundedCornerShape(12.dp)
+    Column(modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            Column(
+                Modifier.padding(top = 3.dp).fillMaxWidth().clip(page).background(c.surfaceContainerHighest).border(1.dp, c.outline, page),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().background(Accent).padding(top = 5.dp, bottom = 2.dp), contentAlignment = Alignment.Center) {
+                    Text(if (ms == null) "DATE" else Dates.format(ms, "MMM").uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 10.sp)
+                }
+                if (ms == null) {
+                    Icon(Icons.Filled.EventNote, null, tint = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp).size(22.dp))
+                } else {
+                    Text(Dates.format(ms, "d"), color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, modifier = Modifier.padding(top = 1.dp))
+                    Text(Dates.format(ms, "EEE"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
+            }
+            // Two binder rings, like a calendar on a desk.
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                repeat(2) { Box(Modifier.size(width = 4.dp, height = 8.dp).clip(RoundedCornerShape(2.dp)).background(c.onSurfaceVariant)) }
+            }
         }
+        Text(if (ms == null) "Not set" else untilLabel(ms), color = Accent, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1,
+            modifier = Modifier.padding(top = 3.dp))
+    }
+}
+
+/** When Eventually first found an event: a radar sweep icon and past tense, unlike the date tile. */
+@Composable
+fun FoundTag(ms: Long, fresh: Boolean) {
+    val col = if (fresh) Accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).background(col.copy(alpha = if (fresh) 0.14f else 0.08f)).padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Radar, null, tint = col, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(3.dp))
+        Text((if (fresh) "New · found " else "Found ") + ago(ms), color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -551,7 +607,7 @@ fun EligibilityStatus.color(): Color = when (this) {
 
 fun EligibilityStatus.label(): String = when (this) {
     EligibilityStatus.ELIGIBLE -> "You can go"
-    EligibilityStatus.CHECK -> "Check who can go"
+    EligibilityStatus.CHECK -> "Check who can attend"
     EligibilityStatus.NOT_ELIGIBLE -> "Not open to you"
 }
 
@@ -591,7 +647,7 @@ fun EventCard(
                     modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(7.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp), maxLines = 1) {
-                    if (isNew) Tag("NEW", Accent)
+                    if (isNew && e.firstSeenMs > 0) FoundTag(e.firstSeenMs, fresh = true)
                     if (eligibility == EligibilityStatus.NOT_ELIGIBLE || eligibility == EligibilityStatus.CHECK) Tag(eligibility.label(), eligibility.color(), eligibility.icon())
                     when (e.registration) {
                         RegStatus.NOT_YET_OPEN, RegStatus.WAITLIST, RegStatus.SOLD_OUT, RegStatus.CLOSED, RegStatus.CANCELLED, RegStatus.NEAR_CAPACITY ->
@@ -627,7 +683,7 @@ fun Legend() {
                 MatchRing(82)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Match, out of 100", fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Text("Match score out of 100", fontWeight = FontWeight.Bold, color = c.onSurface)
                     Hint("How well the event fits you.")
                 }
             }
@@ -643,8 +699,8 @@ fun Legend() {
                 DateTile(System.currentTimeMillis())
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Start date", fontWeight = FontWeight.Bold, color = c.onSurface)
-                    Hint("TBC means no date yet.")
+                    Text("When the event happens", fontWeight = FontWeight.Bold, color = c.onSurface)
+                    Hint("The calendar page is always the event's own date.")
                 }
             }
         }
@@ -658,9 +714,9 @@ fun Legend() {
         LegendBox {
             Text("Tags", fontWeight = FontWeight.Bold, color = c.onSurface)
             Spacer(Modifier.height(8.dp))
-            LegendTag({ Tag("NEW", Accent) }, "Found in the last 3 days")
+            LegendTag({ FoundTag(System.currentTimeMillis() - 2 * 3_600_000L, fresh = true) }, "When Eventually found it")
             LegendTag({ Tag(EligibilityStatus.NOT_ELIGIBLE.label(), EligibilityStatus.NOT_ELIGIBLE.color(), EligibilityStatus.NOT_ELIGIBLE.icon()) }, "Your details don't fit")
-            LegendTag({ Tag(EligibilityStatus.CHECK.label(), EligibilityStatus.CHECK.color(), EligibilityStatus.CHECK.icon()) }, "Read the rules on the event page")
+            LegendTag({ Tag(EligibilityStatus.CHECK.label(), EligibilityStatus.CHECK.color(), EligibilityStatus.CHECK.icon()) }, "Read the rules on the event's page")
         }
     }
 }
@@ -704,7 +760,7 @@ fun Dropdown(
     value: String?,
     options: List<String>,
     modifier: Modifier = Modifier,
-    otherLabel: String? = "Other (type it in)",
+    otherLabel: String? = "Other (type your own)",
     placeholder: String = "Select",
     onChange: (String?) -> Unit,
 ) {
@@ -746,7 +802,7 @@ fun Dropdown(
                 )
             }
         }
-        if (typing || isOther) Field("Type it in", value?.takeIf { it !in options }) { onChange(it) }
+        if (typing || isOther) Field("Type your answer", value?.takeIf { it !in options }) { onChange(it) }
     }
 }
 

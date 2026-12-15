@@ -48,12 +48,11 @@ private data class IntroStep(val icon: ImageVector, val title: String, val text:
 private val STEPS = listOf(
     IntroStep(Icons.Filled.Explore, "Eventually", "Career events in Singapore, picked for you."),
     IntroStep(Icons.AutoMirrored.Filled.HelpOutline, "Reading an event", "Three things to know."),
-    IntroStep(Icons.Filled.School, "Your studies", "To check which events you can join.", skippable = true),
-    IntroStep(Icons.Filled.Badge, "About you", "Some events have rules. Skip anything.", skippable = true),
-    IntroStep(Icons.Filled.Interests, "What do you want?", "Your daily picks use this.", skippable = true),
-    IntroStep(Icons.Filled.Schedule, "When are you free?", "Busy times get fewer picks.", skippable = true),
-    IntroStep(Icons.Filled.ContentCopy, "Sign-up details", "Copy them into forms in one tap.", skippable = true),
-    IntroStep(Icons.Filled.NotificationsActive, "Notifications", "Choose what you hear about."),
+    IntroStep(Icons.Filled.School, "Your studies", "This checks which events you can attend.", skippable = true),
+    IntroStep(Icons.Filled.Badge, "About you", "Some events have entry rules. You can skip any question.", skippable = true),
+    IntroStep(Icons.Filled.Interests, "What are you looking for?", "Your picks are based on this.", skippable = true),
+    IntroStep(Icons.Filled.Schedule, "When are you free?", "You'll get fewer picks for times you're busy.", skippable = true),
+    IntroStep(Icons.Filled.NotificationsActive, "Notifications", "Choose how you hear about new events."),
 )
 
 /** First-run setup. Answers are saved encrypted on the phone as you go, and can be changed in Settings. */
@@ -73,7 +72,7 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) scope.launch { restoreError = Repo.restoreBackup(uri, restorePw); restorePw = "" }
     }
-    if (restoring) PasswordDialog("Restore a backup", "Enter the backup's password, then pick the folder it's in.", onDismiss = { restoring = false }) { pw ->
+    if (restoring) PasswordDialog("Restore a backup", "Enter the backup's password, then choose the folder it's in.", onDismiss = { restoring = false }) { pw ->
         restorePw = pw; restoring = false; pickBackup.launch(null)
     }
 
@@ -104,8 +103,8 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                     Text(st.text, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(28.dp))
                     MCard {
-                        Bullet(Icons.Filled.TravelExplore, "20+ sources", "Luma, Meetup, universities, Telegram")
-                        Bullet(Icons.Filled.AutoAwesome, "Picked for you", "By what you want and when you're free")
+                        Bullet(Icons.Filled.TravelExplore, "More than 20 sources", "Luma, Meetup, universities and Telegram channels")
+                        Bullet(Icons.Filled.AutoAwesome, "Picked for you", "Based on what you want and when you're free")
                         Bullet(Icons.Filled.Lock, "Private", "Everything stays on this phone")
                     }
                     Spacer(Modifier.height(14.dp))
@@ -125,26 +124,16 @@ fun Onboarding(profile: Profile, user: UserState, onDone: () -> Unit) {
                         4 -> InterestsEditor(profile, ::save)
                         5 -> {
                             TimesEditor(profile, ::save)
-                            Label("Daily picks arrive at")
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                                listOf(7, 8, 9, 12, 18, 21).forEach { h -> Chip(hourLabel(h), user.digestHour == h) { Repo.updateUser { it.copy(digestHour = h) } } }
-                            }
                         }
-                        6 -> RegistrationEditor(profile, ::save)
-                        7 -> {
-                            MCard(padding = 0.dp) {
-                                ToggleRow(Icons.Filled.Today, "Daily picks", "One a day", user.digestOn) { on -> Repo.updateUser { it.copy(digestOn = on) } }
-                                RowDivider()
-                                ToggleRow(Icons.Filled.HowToReg, "Sign-ups open", "For events you'd want", user.registrationAlertsOn) { on -> Repo.updateUser { it.copy(registrationAlertsOn = on) } }
-                                RowDivider()
-                                ToggleRow(Icons.Filled.Block, "Show events I can't join", "Off hides them", user.showIneligible) { on -> Repo.updateUser { it.copy(showIneligible = on) } }
-                            }
+                        6 -> {
+                            NewAlertModePicker(user)
+                            Hint("You can choose which kinds of events and topics to hear about in Settings.", Modifier.padding(top = 10.dp))
                             Spacer(Modifier.height(12.dp))
                             if (Build.VERSION.SDK_INT >= 33) SecondaryButton("Allow notifications", Modifier.fillMaxWidth(), icon = Icons.Filled.Notifications) {
                                 notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                             Spacer(Modifier.height(8.dp))
-                            SecondaryButton("Let it check in the background", Modifier.fillMaxWidth(), icon = Icons.Filled.BatteryChargingFull) {
+                            SecondaryButton("Allow checks in the background", Modifier.fillMaxWidth(), icon = Icons.Filled.BatteryChargingFull) {
                                 runCatching { ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))) }
                             }
                         }

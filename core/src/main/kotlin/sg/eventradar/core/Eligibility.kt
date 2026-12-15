@@ -156,9 +156,9 @@ object EligibilityChecker {
         }
         // Citizenship
         sentences.firstOrNull { citizensOnly.containsMatchIn(it) }?.let { s ->
-            out += Restriction("Singapore citizens only", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN })
+            out += Restriction("Singapore Citizens only", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN })
         } ?: sentences.firstOrNull { citizensPr.containsMatchIn(it) }?.let { s ->
-            out += Restriction("Singaporeans / PRs", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN || it == Citizenship.PR })
+            out += Restriction("Singapore Citizens and Permanent Residents only", quote(s), p.citizenship?.let { it == Citizenship.SINGAPOREAN || it == Citizenship.PR })
         }
         // Year of study
         val y = p.yearOfStudy
@@ -167,7 +167,7 @@ object EligibilityChecker {
             out += Restriction("Year $min and above", quote(s), y?.let { it >= min })
         } ?: sentences.firstNotNullOfOrNull { s -> yearRange.find(s)?.let { s to it } }?.let { (s, m) ->
             val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toInt()
-            out += Restriction("Year $a–$b", quote(s), y?.let { it in minOf(a, b)..maxOf(a, b) })
+            out += Restriction("Year $a to $b", quote(s), y?.let { it in minOf(a, b)..maxOf(a, b) })
         } ?: sentences.firstNotNullOfOrNull { s -> yearSingle.find(s)?.let { s to it } }?.let { (s, m) ->
             val n = m.groupValues[1].ifEmpty { m.groupValues[2] }.toInt()
             out += Restriction("Year $n only", quote(s), y?.let { it == n })
@@ -188,7 +188,7 @@ object EligibilityChecker {
             val a = m.groupValues[1].toInt(); val b = m.groupValues[2].toIntOrNull() ?: a
             val (lo, hi) = minOf(a, b) to maxOf(a, b)
             if (hi < nowYear - 1) continue // a past date, e.g. "founded by a graduate in 2015"
-            out += Restriction(if (lo == hi) "Graduating $lo" else "Graduating $lo–$hi", quote(s), p.gradYear?.let { it in lo..hi })
+            out += Restriction(if (lo == hi) "Graduating $lo" else "Graduating $lo to $hi", quote(s), p.gradYear?.let { it in lo..hi })
             break
         }
         // Age
@@ -233,7 +233,7 @@ object EligibilityChecker {
         // Invitation / members
         sentences.firstOrNull { inviteOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Invite or members only", quote(s), null) }
         sentences.firstOrNull { alumniOnly.containsMatchIn(it) }?.let { s -> out += Restriction("Alumni only", quote(s), false) }
-        if (e.registration == RegStatus.APPROVAL_REQUIRED) out += Restriction("Host approves each guest", "Registration needs approval from the organiser", null)
+        if (e.registration == RegStatus.APPROVAL_REQUIRED) out += Restriction("Host approves each guest", "The organiser approves each registration", null)
 
         val status = when {
             out.any { it.ok == false } -> EligibilityStatus.NOT_ELIGIBLE

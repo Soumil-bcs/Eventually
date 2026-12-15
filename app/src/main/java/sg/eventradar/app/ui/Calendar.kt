@@ -44,7 +44,7 @@ fun MonthCalendar(
             Column(Modifier.weight(1f).clickable { onMonth(YearMonth.from(today)); onSelect(null) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), style = MaterialTheme.typography.titleMedium, color = c.onSurface)
                 val n = dots.filterKeys { YearMonth.from(it) == month }.values.sumOf { it.size }
-                Text(if (n == 0) "No events" else "$n events", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+                Text(if (n == 0) "No events" else if (n == 1) "1 event" else "$n events", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
             }
             CircleButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month") { onMonth(month.plusMonths(1)); onSelect(null) }
         }
@@ -109,7 +109,7 @@ fun MonthCalendar(
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             HeatKey(Accent.copy(alpha = 0.30f), "Great day")
             HeatKey(Accent.copy(alpha = 0.14f), "Good day")
-            HeatKey(c.onSurface.copy(alpha = 0.08f), "Busy or exams")
+            HeatKey(c.onSurface.copy(alpha = 0.08f), "Busy or exam days")
         }
     }
 }

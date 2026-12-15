@@ -90,16 +90,7 @@ object LumaParser {
         val hosts = entry["hosts"].names().ifEmpty { ev["hosts"].names() }
         val url = "https://luma.com/$slug"
 
-        var reg = RegStatus.OPEN
-        if (ticket != null) {
-            reg = when {
-                ticket["is_sold_out"].bool() == true -> RegStatus.SOLD_OUT
-                ticket["is_near_capacity"].bool() == true -> RegStatus.NEAR_CAPACITY
-                ticket["require_approval"].bool() == true -> RegStatus.APPROVAL_REQUIRED
-                else -> RegStatus.OPEN
-            }
-        }
-        if (ev["waitlist_status"].str() == "enabled" && reg == RegStatus.SOLD_OUT) reg = RegStatus.WAITLIST
+        val reg = regStatus(ticket, ev)
         val isFree = ticket["is_free"].bool()
         val price = ticket["price"].obj()
         val maxPrice = ticket["max_price"].obj()
@@ -134,6 +125,31 @@ object LumaParser {
             lumaCalendarId = ev["calendar_api_id"].str() ?: calendar["api_id"].str(),
             lumaEventId = ev["api_id"].str(),
         )
+    }
+
+    private fun regStatus(ticket: JsonObject?, ev: JsonObject?): RegStatus {
+        var reg = RegStatus.OPEN
+        if (ticket != null) {
+            reg = when {
+                ticket["is_sold_out"].bool() == true -> RegStatus.SOLD_OUT
+                ticket["spots_remaining"].int() == 0 -> RegStatus.SOLD_OUT
+                ticket["is_near_capacity"].bool() == true -> RegStatus.NEAR_CAPACITY
+                ticket["require_approval"].bool() == true -> RegStatus.APPROVAL_REQUIRED
+                else -> RegStatus.OPEN
+            }
+        }
+        if (ev["waitlist_status"].str() == "enabled" && reg == RegStatus.SOLD_OUT) reg = RegStatus.WAITLIST
+        if (ev["registration_closed"].bool() == true || ev["is_registration_closed"].bool() == true) reg = RegStatus.CLOSED
+        if (ev["status"].str()?.contains("cancel", true) == true) reg = RegStatus.CANCELLED
+        return reg
+    }
+
+    /** Booking status from an /event/get response, or null when the response doesn't say. */
+    fun parseAvailability(body: String): Pair<RegStatus, Int?>? {
+        val root = json.parseToJsonElement(body)
+        val ev = root["event"].obj() ?: root.obj()
+        val ticket = (root["ticket_info"] ?: ev["ticket_info"]).obj() ?: return null
+        return regStatus(ticket, ev) to ticket["spots_remaining"].int()
     }
 
     private fun money(o: JsonObject): String {

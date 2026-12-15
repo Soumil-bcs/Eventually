@@ -26,6 +26,8 @@ class RadarEngine(
         val touchedIds: List<String> = emptyList(),
         /** Known events whose registration just opened (was "not open yet"). */
         val registrationOpened: List<Event> = emptyList(),
+        /** Known events whose booking status changed in this run, with the status they had before. */
+        val registrationChanged: List<Pair<RegStatus, Event>> = emptyList(),
     )
 
     private class SourceOutput(
@@ -45,6 +47,9 @@ class RadarEngine(
         const val CALENDAR_REFETCH_MS = 60 * 60_000L
         const val DETAILS_PER_SOURCE = 15
         const val LUMA_DETAILS_PER_RUN = 40
+        /** Saved and good upcoming events get their booking status re-read this often. */
+        const val AVAILABILITY_RECHECK_MS = 3 * 3600_000L
+        const val AVAILABILITY_PER_RUN = 20
         private const val DAY = 24 * 3600_000L
     }
 
@@ -98,24 +103,42 @@ class RadarEngine(
             )
         }
 
-        // Fill in full descriptions for new Luma events (the listing API leaves them out).
+        // Fill in full descriptions for new Luma events (the listing API leaves them out), and re-read the
+        // booking status of saved and good upcoming events so full events stop being recommended.
         val needDetails = events.values.filter { it.lumaEventId != null && !it.detailsFetched && it.description.isBlank() }
             .sortedByDescending { if (it.id in newIds) 1 else 0 }.take(LUMA_DETAILS_PER_RUN)
-        if (needDetails.isNotEmpty()) {
+        val recheck = events.values.filter { e ->
+            e.lumaEventId != null && e !in needDetails && !isOver(e, now) &&
+                (e.id in keepIds || e.score >= CareerScorer.GOOD) &&
+                (e.startMs ?: Long.MAX_VALUE) - now < 45 * DAY &&
+                now - e.availabilityCheckedMs >= AVAILABILITY_RECHECK_MS
+        }.sortedWith(compareByDescending<Event> { it.id in keepIds }.thenBy { it.startMs ?: Long.MAX_VALUE }).take(AVAILABILITY_PER_RUN)
+        val toRead = needDetails + recheck
+        if (toRead.isNotEmpty()) {
             val pool2 = Executors.newFixedThreadPool(threads)
             try {
-                val results = pool2.invokeAll(needDetails.map { e ->
-                    Callable { e.id to runCatching { LumaParser.parseDescription(http.get(LumaParser.eventUrl(e.lumaEventId!!))) }.getOrNull() }
+                val results = pool2.invokeAll(toRead.map { e ->
+                    Callable { e.id to runCatching { http.get(LumaParser.eventUrl(e.lumaEventId!!)) }.getOrNull() }
                 }, 2, TimeUnit.MINUTES)
                 for (f in results) {
-                    val (id, desc) = runCatching { f.get() }.getOrNull() ?: continue
-                    events[id]?.let { events[id] = it.copy(description = desc ?: it.description, detailsFetched = true) }
+                    val (id, body) = runCatching { f.get() }.getOrNull() ?: continue
+                    if (body == null) continue
+                    val desc = runCatching { LumaParser.parseDescription(body) }.getOrNull()
+                    val seats = runCatching { LumaParser.parseAvailability(body) }.getOrNull()
+                    events[id]?.let {
+                        events[id] = it.copy(
+                            description = desc ?: it.description, detailsFetched = true,
+                            registration = seats?.first ?: it.registration,
+                            spotsRemaining = seats?.second ?: it.spotsRemaining,
+                            availabilityCheckedMs = now,
+                        )
+                    }
                 }
             } finally { pool2.shutdownNow() }
         }
 
         // Re-score everything touched, then follow organisers of career-relevant Luma events.
-        for ((id, e) in events) events[id] = CareerScorer.score(e)
+        for ((id, e) in events) events[id] = CareerScorer.score(Availability.refine(e))
         val followed = prev.followedCalendars.toMutableMap()
         events.values.filter { it.lumaCalendarId != null && it.score >= FOLLOW_MIN_SCORE }
             .sortedByDescending { it.score }
@@ -125,6 +148,7 @@ class RadarEngine(
         val pruned = events.filterValues { e -> e.id in keepIds || !isOver(e, now - 2 * DAY) && !(e.startMs == null && now - e.lastSeenMs > 14 * DAY) }
         val newEvents = newIds.mapNotNull { pruned[it] }
         val opened = pruned.values.filter { e -> prev.events[e.id]?.registration == RegStatus.NOT_YET_OPEN && e.registration == RegStatus.OPEN }
+        val changed = pruned.values.mapNotNull { e -> prev.events[e.id]?.registration?.takeIf { it != e.registration }?.let { it to e } }
 
         val state = EngineState(
             events = pruned,
@@ -137,7 +161,7 @@ class RadarEngine(
             lastRunMs = now,
         )
         log("Done: ${pruned.size} events, ${newEvents.size} new, ${errors.size} errors")
-        return RunResult(state, newEvents, errors, registrationOpened = opened)
+        return RunResult(state, newEvents, errors, registrationOpened = opened, registrationChanged = changed)
     }
 
     /**

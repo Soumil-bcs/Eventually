@@ -68,6 +68,8 @@ data class Event(
     val lumaEventId: String? = null,
     /** True once the full description has been fetched from the event page. */
     val detailsFetched: Boolean = false,
+    /** Last time the booking status was checked on the event's own page. */
+    val availabilityCheckedMs: Long = 0,
 )
 
 @Serializable

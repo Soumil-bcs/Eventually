@@ -46,7 +46,6 @@ fun DetailScreen(
     match: Personal.Match?,
     eligibility: EligibilityResult?,
     hasProfile: Boolean,
-    regFields: List<Pair<String, String>>,
     onBack: () -> Unit,
     onToggleSaved: () -> Unit,
     onToggleGoing: () -> Unit,
@@ -87,12 +86,12 @@ fun DetailScreen(
             if (!imageOk) { DateTile(e.startMs); Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(
-                    (whenText(e) + (e.startMs?.let { " · " + countdown(it) } ?: "")).uppercase(),
-                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Accent,
+                    whenText(e) + (e.startMs?.let { " · " + countdown(it) } ?: ""),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Accent,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(e.title, style = MaterialTheme.typography.headlineSmall, color = c.onBackground)
-                e.organiser?.let { Hint("by $it", Modifier.padding(top = 2.dp)) }
+                e.organiser?.let { Hint("By $it", Modifier.padding(top = 2.dp)) }
             }
         }
 
@@ -115,8 +114,26 @@ fun DetailScreen(
 
         // Register + actions
         Column(Modifier.padding(horizontal = 16.dp)) {
+            val seats = sg.eventradar.core.Availability.seats(e)
+            if (seats == sg.eventradar.core.Availability.Seats.FULL || seats == sg.eventradar.core.Availability.Seats.WAITLIST) {
+                val col = if (seats == sg.eventradar.core.Availability.Seats.FULL) badColor() else warnColor()
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(col.copy(alpha = 0.12f))
+                    .border(1.dp, col.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.EventBusy, null, tint = col)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(when {
+                            e.registration == RegStatus.CANCELLED -> "This event has been cancelled"
+                            seats == sg.eventradar.core.Availability.Seats.WAITLIST -> "Fully booked: waitlist only"
+                            e.regDeadlineMs != null && e.regDeadlineMs!! < System.currentTimeMillis() -> "Registration has closed"
+                            else -> "Fully booked or closed"
+                        }, fontWeight = FontWeight.Bold, color = col)
+                        Hint("Eventually keeps this out of your feed and notifications.")
+                    }
+                }
+            }
             val label = when (e.registration) {
-                RegStatus.NOT_YET_OPEN -> "Not open yet · view on ${host(e.registerUrl ?: e.url)}"
+                RegStatus.NOT_YET_OPEN -> "Not open yet · View on ${host(e.registerUrl ?: e.url)}"
                 RegStatus.CLOSED, RegStatus.SOLD_OUT -> "View on ${host(e.registerUrl ?: e.url)}"
                 RegStatus.WAITLIST -> "Join the waitlist"
                 else -> "Register on ${host(e.registerUrl ?: e.url)}"
@@ -147,14 +164,14 @@ fun DetailScreen(
             }
             RowDivider()
             Info(Icons.Filled.Payments, e.priceText ?: if (e.isFree == true) "Free" else "Price not listed",
-                if (e.priceText == null && e.isFree == null) "Check the event page" else null)
+                if (e.priceText == null && e.isFree == null) "Check the event's page" else null)
             regText(e)?.let { r ->
                 RowDivider()
                 Info(Icons.Filled.HowToReg, r, e.regDeadlineMs?.let { "Closes " + Dates.format(it, "EEE d MMM, h:mm a") + " (" + countdown(it) + ")" }, tint = regColor(e.registration))
             }
             if (e.guestCount != null || e.hosts.isNotEmpty()) {
                 RowDivider()
-                Info(Icons.Filled.Groups, e.guestCount?.let { "$it people going" } ?: "Hosts", e.hosts.takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "Hosted by $it" })
+                Info(Icons.Filled.Groups, e.guestCount?.let { if (it == 1) "1 person going" else "$it people going" } ?: "Hosts", e.hosts.takeIf { it.isNotEmpty() }?.joinToString(", ")?.let { "Hosted by $it" })
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -182,7 +199,7 @@ fun DetailScreen(
 
         if (eligibility != null) {
             val st = eligibility.status
-            Collapsible(st.icon(), "Can you go?", if (hasProfile) eligibility.summary else "Add your details to check", initiallyOpen = st == EligibilityStatus.NOT_ELIGIBLE, tint = st.color()) {
+            Collapsible(st.icon(), "Can you attend?", if (hasProfile) eligibility.summary else "Add your details to check", initiallyOpen = st == EligibilityStatus.NOT_ELIGIBLE, tint = st.color()) {
                 Text(st.label(), fontWeight = FontWeight.Bold, color = st.color())
                 Hint(eligibility.summary)
                 eligibility.restrictions.forEach { r ->
@@ -195,13 +212,13 @@ fun DetailScreen(
                     }
                 }
                 if (!hasProfile) TextButton(onClick = onEditProfile) { Text("Add your details", color = Accent, fontWeight = FontWeight.Bold) }
-                Hint("Based on the event's own wording, so double-check on the event page.", Modifier.padding(top = 8.dp))
+                Hint("This is based on the event's own wording, so double-check on the event's page.", Modifier.padding(top = 8.dp))
             }
         }
 
         if (e.prep.isNotEmpty()) {
             val done = user.prepDone[e.id] ?: emptySet()
-            Collapsible(Icons.Filled.Checklist, "How to prepare", "${done.size} of ${e.prep.size} done") {
+            Collapsible(Icons.Filled.Checklist, "How to prepare", "${done.size} of ${e.prep.size} steps done") {
                 e.prep.forEachIndexed { i, step ->
                     Row(Modifier.padding(vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .background(if (i in done) Accent.copy(alpha = 0.08f) else c.surfaceContainerHigh)
@@ -215,31 +232,18 @@ fun DetailScreen(
             }
         }
 
-        if (regFields.isNotEmpty()) {
-            val clip = LocalClipboardManager.current
-            var copied by remember(e.id) { mutableStateOf<String?>(null) }
-            Collapsible(Icons.Filled.ContentCopy, "Sign-up details", copied?.let { "Copied $it" } ?: "Tap to copy into the form") {
-                Hint("Tap a detail to copy it" + (copied?.let { ". Copied $it." } ?: "."), Modifier.padding(bottom = 8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    regFields.forEach { (label, value) ->
-                        Chip(label, copied == label, icon = Icons.Filled.ContentCopy) { clip.setText(AnnotatedString(value)); copied = label }
-                    }
-                }
-            }
-        }
-
         if (e.description.isNotBlank()) {
             Collapsible(Icons.Filled.Description, "About this event", e.description.lineSequence().firstOrNull { it.isNotBlank() }) {
                 Text(e.description, style = MaterialTheme.typography.bodyMedium, color = c.onSurface)
             }
         }
 
-        Collapsible(Icons.Filled.TravelExplore, "Found on", e.sources.minByOrNull { it.firstSeenMs }?.let { "First seen on ${it.sourceName} · ${e.sources.size} source${if (e.sources.size == 1) "" else "s"}" }) {
+        Collapsible(Icons.Filled.Radar, "Where Eventually found it", e.sources.minByOrNull { it.firstSeenMs }?.let { "First found on ${it.sourceName}, ${ago(it.firstSeenMs)}" }) {
             e.sources.sortedBy { it.firstSeenMs }.forEachIndexed { i, s ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { openUrl(ctx, s.url) }.padding(vertical = 6.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(s.sourceName, fontWeight = FontWeight.SemiBold, color = c.onSurface)
-                        Hint((if (i == 0) "First seen " else "Also listed ") + Dates.format(s.firstSeenMs, "d MMM, h:mm a") + " · " + host(s.url))
+                        Hint((if (i == 0) "First found " else "Also listed ") + Dates.format(s.firstSeenMs, "d MMM, h:mm a") + " · " + host(s.url))
                     }
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
@@ -256,8 +260,8 @@ private fun duration(e: Event): String? {
     val mins = (end - s) / 60_000L
     if (mins <= 0) return null
     return when {
-        mins < 60 -> "$mins min"
-        mins < 24 * 60 -> if (mins % 60 == 0L) "${mins / 60} h" else "${mins / 60} h ${mins % 60} min"
+        mins < 60 -> "$mins minutes"
+        mins < 24 * 60 -> (if (mins / 60 == 1L) "1 hour" else "${mins / 60} hours") + if (mins % 60 == 0L) "" else " ${mins % 60} minutes"
         else -> "${(mins + 12 * 60) / (24 * 60)} days"
     }
 }
