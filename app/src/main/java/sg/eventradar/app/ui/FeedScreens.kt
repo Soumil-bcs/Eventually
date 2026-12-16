@@ -200,6 +200,7 @@ fun DiscoverScreen(
                 }
                 SearchBox(query) { query = it }
                 Segmented(listOf("List", "Calendar"), if (calendar) 1 else 0) { calendar = it == 1 }
+                UpdateBanner()
                 PermissionsBanner()
                 SortFilterBar(sort, { s -> Repo.updateUser { it.copy(discoverSort = s.name) } }, filter, { filter = it }, inFeed, f, filtered.size)
             }

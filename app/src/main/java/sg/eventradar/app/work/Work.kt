@@ -37,6 +37,8 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result {
         return try {
             Repo.refresh(applicationContext, force = inputData.getBoolean("force", false))
+            // Also look for a newer version of the app, and say so once per version.
+            sg.eventradar.app.data.Updater.check(applicationContext)?.let { Notifier.updateAvailable(applicationContext, it) }
             Result.success()
         } catch (t: Throwable) {
             android.util.Log.w("EventRadar", "Refresh failed", t)
@@ -79,11 +81,15 @@ object Notifier {
     const val CH_NEW = "daily_picks"
     const val CH_REMIND = "reminders"
     const val CH_EARLY = "dont_miss"
+    const val CH_UPDATE = "app_updates"
     const val EXTRA_EVENT = "event_id"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_UPDATE, "App updates", NotificationManager.IMPORTANCE_LOW).apply {
+            description = "When a new version of Eventually is ready to install"
+        })
         nm.createNotificationChannel(NotificationChannel(CH_NEW, "New events", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "New events that match you"
         })
@@ -112,6 +118,13 @@ object Notifier {
     }
 
     fun wanted(e: Event): Boolean = Repo.wanted(e)
+
+    /** "Eventually 0.1.23 is ready": once per version, opens the app where the Update now button is. */
+    fun updateAvailable(context: Context, r: sg.eventradar.core.Updates.Release) {
+        if (!allowed(context) || !sg.eventradar.app.data.Updater.shouldNotify(context, r.version)) return
+        val text = r.changes.take(3).joinToString("\n").ifBlank { "Open Eventually and tap Update now. It takes under a minute." }
+        post(context, NotificationManagerCompat.from(context), 9001, CH_UPDATE, "Eventually ${r.version} is ready to install", text, open(context, null, 9001))
+    }
 
     @android.annotation.SuppressLint("MissingPermission")
     private fun post(context: Context, nm: NotificationManagerCompat, id: Int, channel: String, title: String, text: String, intent: PendingIntent) {

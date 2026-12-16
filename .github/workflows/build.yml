@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history, so the release notes can list every change since the last version
 
       - uses: actions/setup-java@v5
         with:
@@ -58,9 +60,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What changed since the last release: the app shows these lines in its "Update available" card.
+          prevsha=$(gh api "repos/${{ github.repository }}/commits/$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name)" --jq .sha 2>/dev/null || true)
+          if [ -n "$prevsha" ] && git cat-file -e "$prevsha" 2>/dev/null; then range="$prevsha..HEAD"; else range="-15"; fi
+          { echo "## What's new"; git log --no-merges --format='- %s' $range | sed 's/ \[skip ci\]//' | head -40; echo; echo "Built from ${GITHUB_SHA::7}. Download the APK below and open it on your phone to install or update."; } > notes.md
           gh release create "v0.1.${{ github.run_number }}" out/*.apk \
             --title "Eventually 0.1.${{ github.run_number }}" \
-            --notes "Built from ${GITHUB_SHA::7}. Download the APK below and open it on your phone to install or update." \
+            --notes-file notes.md \
             --latest
 
   probe:

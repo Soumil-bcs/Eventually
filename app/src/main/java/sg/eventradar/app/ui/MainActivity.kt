@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark) SystemBarStyle.dark(AColor.TRANSPARENT) else SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
+            // Look for a newer version of the app (at most every 6 hours).
+            LaunchedEffect(Unit) { sg.eventradar.app.data.Updater.check(this@MainActivity) }
             RadarTheme(user.themeMode) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                     Box(Modifier.fillMaxSize()) {

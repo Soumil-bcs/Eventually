@@ -166,6 +166,8 @@ private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, u
         }
         SectionHeader(Icons.Filled.Info, "About")
         Group {
+            UpdateSettingsRow()
+            RowDivider()
             SettingRow(Icons.Filled.Person, "Made by Soumil", "github.com/Soumil-bcs", onClick = { openUrl(ctx, "https://github.com/Soumil-bcs") })
             RowDivider()
             SettingRow(Icons.Filled.Code, "Source code", "See how Eventually works on GitHub", onClick = { openUrl(ctx, "https://github.com/Soumil-bcs/Eventually") })
