@@ -37,4 +37,4 @@ New versions install over the old one and keep your saved events.
 
 ## Before making this repo public
 
-The APK signing key is in `app/signing/` so that CI builds always use the same key. Before the repo goes public, create a new key, store it as an Actions secret, and delete this one from the repo and its history.
+The release signing key is not in this repo. CI reads it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` Actions secrets, so every release installs over the last one. Builds without those secrets are unsigned.

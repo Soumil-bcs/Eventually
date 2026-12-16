@@ -18,20 +18,21 @@ android {
     }
 
     signingConfigs {
-        // A fixed key so each new APK installs over the last one. It lives in this PRIVATE repo for now;
-        // before the repo is made public, move it to an Actions secret and rotate it (see README).
-        create("release") {
-            storeFile = file("signing/eventradar.jks")
-            storePassword = "REMOVED"
-            keyAlias = "eventradar"
-            keyPassword = "REMOVED"
+        // The release key is never stored in this repo. CI decodes it from the SIGNING_KEY_BASE64
+        // secret into a temporary file and passes its path and password in these variables.
+        val storePath = System.getenv("SIGNING_STORE_FILE")
+        if (storePath != null) create("release") {
+            storeFile = file(storePath)
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "eventually"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     compileOptions {
