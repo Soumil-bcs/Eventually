@@ -2,6 +2,10 @@ name: Event feed
 
 # Checks the event sources every 30 minutes and publishes events.json on the "feed" branch,
 # which the web app and the browser extension read. Does not build the Android app.
+#
+# GitHub's own timer (schedule) is often late or skipped on busy days, so each run also starts the
+# next one itself: the "next" job waits about 28 minutes and then starts this workflow again. If two
+# chains ever run at once, only the newest one carries on, so they never pile up.
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -12,15 +16,15 @@ on:
 
 permissions:
   contents: write
-
-concurrency:
-  group: feed
-  cancel-in-progress: false
+  actions: write
 
 jobs:
   feed:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: feed
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -50,3 +54,20 @@ jobs:
           git add events.json state.json
           git commit -qm "Feed $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" feed
+
+  next:
+    needs: feed
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Wait, then start the next check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 1680
+          # Carry on only if no newer run of this workflow has started in the meantime.
+          newer=$(gh api "repos/${{ github.repository }}/actions/workflows/feed.yml/runs?per_page=20" \
+            --jq '[.workflow_runs[] | select(.id > ${{ github.run_id }}) | select(.status != "completed")] | length')
+          if [ "$newer" -gt 0 ]; then echo "A newer run is already going; this chain stops here."; exit 0; fi
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/feed.yml/dispatches" -f ref=main
