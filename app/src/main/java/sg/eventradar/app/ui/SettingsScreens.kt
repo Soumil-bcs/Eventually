@@ -174,7 +174,7 @@ private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, u
             RowDivider()
             SettingRow(Icons.Filled.Language, "Website", "eventually-7iq.pages.dev", onClick = { openUrl(ctx, "https://eventually-7iq.pages.dev") })
         }
-        Hint("Eventually ${BuildConfig.VERSION_NAME}. It reads public listings and sends you to each event's own page to register.",
+        Hint("Eventually ${BuildConfig.VERSION_NAME}. It reads public listings and sends you to each event's own page to register. New versions install from inside the app: you'll see an Update available card when one is ready.",
             Modifier.padding(horizontal = 24.dp, vertical = 18.dp))
         Spacer(Modifier.height(BottomSpace))
     }
