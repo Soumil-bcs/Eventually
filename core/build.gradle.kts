@@ -30,3 +30,9 @@ tasks.register<JavaExec>("probe") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("sg.eventradar.core.ProbeKt")
 }
+
+tasks.register<JavaExec>("feed") {
+    description = "Builds the public event feed for the web app and browser extension"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("sg.eventradar.core.FeedKt")
+}
