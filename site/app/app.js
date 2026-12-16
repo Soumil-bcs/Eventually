@@ -145,8 +145,9 @@
   // ---------- screens ----------
   function discover() {
     const all = events().filter(visible);
-    const list = sorted(filtered(all.filter(e => S.profile ? matchOf(e).score >= M.MIN_SHOWN : true)));
-    const newCount = all.filter(isNew).length;
+    // Full, closed and waitlist-only events are never recommended.
+    const list = sorted(filtered(all.filter(e => bookable(e) && (S.profile ? matchOf(e).score >= M.MIN_SHOWN : true))));
+    const newCount = all.filter(e => isNew(e) && bookable(e)).length;
     const kinds = Object.keys(GAIN_SHORT).map(k => `<button class="chip ${S.kinds.includes(k) ? "on" : ""}" data-kind="${k}">${GAIN_SHORT[k]}</button>`).join("");
     const sorts = [["soon", "Soonest"], ["match", "Best for you"], ["found", "Newest found"]];
     return header("Discover", updated(), refreshBtn) + errorNote()
@@ -200,7 +201,7 @@
   }
 
   // ---------- detail ----------
-  function openDetail(id) {
+  function openDetail(id, push = true) {
     const e = events().find(x => x.id === id) || S.saved[id]?.e; if (!e) return;
     const m = matchOf(e), el = M.eligibility(e, S.profile || {}), sv = S.saved[e.id];
     const img = safeUrl(e.image) ? `<img class="hero-img" src="${esc(e.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
@@ -235,8 +236,8 @@
       ${e.prep && e.prep.length ? `<div class="section">${icon("check")}How to prepare</div><div class="card">${e.prep.map(t => `<div class="row"><span class="ri">${icon("check")}</span><div><span class="s">${esc(t)}</span></div></div>`).join("")}</div>` : ""}
       ${e.description ? `<div class="card"><details class="col"><summary>About this event</summary><div class="desc">${esc(e.description)}</div></details></div>` : ""}
       <p class="hint" style="margin:14px 6px">Found ${ago(e.found)} on ${esc(e.sources.join(", "))}. Always check details on the organiser's page.</p></div>`;
-    $("#detail").scrollTop = 0; $("#detail").classList.add("open");
-    history.pushState({ d: id }, "");
+    if (push) { $("#detail").scrollTop = 0; history.pushState({ d: id }, ""); }
+    $("#detail").classList.add("open");
   }
   function closeOverlays() { $("#detail").classList.remove("open"); $("#page").classList.remove("open"); }
   addEventListener("popstate", closeOverlays);
@@ -317,7 +318,7 @@
     toast(going ? (S.saved[id].going ? "Marked as going" : "No longer going") : (S.saved[id] ? "Saved" : "Removed from saved"));
     openDetailRefresh(id); render();
   }
-  function openDetailRefresh(id) { if ($("#detail").classList.contains("open")) { const y = $("#detail").scrollTop; openDetail(id); history.back(); $("#detail").scrollTop = y; } }
+  function openDetailRefresh(id) { if ($("#detail").classList.contains("open")) openDetail(id, false); }
 
   // ---------- events ----------
   document.addEventListener("click", ev => {
