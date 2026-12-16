@@ -71,3 +71,30 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon -q :core:probe
+
+  site:
+    # Showcase page with the latest APK. Goes live on Cloudflare Pages only
+    # once CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are added.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: EventRadar-0.1.${{ github.run_number }}
+          path: out
+      - name: Put the APK in the site
+        run: |
+          cp out/*.apk site/Eventually.apk
+          echo "0.1.${{ github.run_number }}" > site/version.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Cloudflare secrets not set: site not deployed."; exit 0; fi
+          npx --yes wrangler@4 pages deploy site --project-name eventually --branch main
