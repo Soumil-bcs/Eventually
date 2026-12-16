@@ -25,8 +25,7 @@ jobs:
       - name: Check sources against live sites
         env:
           SKIP_ANDROID: "1"
-          PROBE_ONLY: ${{ github.event.inputs.only || vars.PROBE_ONLY || 'ntu-engineering,ntu-mae,ntupreneur,nus-cde,ieee-sg,tg-cfasg,luma-sg,meetup,watchlist' }}
-          PROBE_DIAG_URLS: https://events.vtools.ieee.org/m/602828,https://events.vtools.ieee.org/event/602828/ical,https://www.ntu.edu.sg/engineering/news-events/events,https://www.ntu.edu.sg/ntupreneur/news-events/events
+          PROBE_ONLY: ${{ github.event.inputs.only || vars.PROBE_ONLY || '' }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon -q :core:probe
