@@ -97,4 +97,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Cloudflare secrets not set: site not deployed."; exit 0; fi
+          npx --yes wrangler@4 pages project create eventually --production-branch main || true
           npx --yes wrangler@4 pages deploy site --project-name eventually --branch main
