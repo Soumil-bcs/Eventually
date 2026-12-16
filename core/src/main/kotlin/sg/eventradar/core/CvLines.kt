@@ -9,7 +9,7 @@ object CvLines {
     fun line(e: Event): String {
         val title = e.title.trim().trimEnd('.')
         val org = e.organiser?.takeIf { it.isNotBlank() && !title.contains(it, true) }?.let { " ($it)" } ?: ""
-        val month = e.startMs?.let { " — " + Dates.format(it, "MMM yyyy") } ?: ""
+        val month = e.startMs?.let { " — " + Dates.format(it, "MMMM yyyy") } ?: ""
         val main = e.gains.minByOrNull { it.type.ordinal }?.type
         val topic = e.topics.firstOrNull()?.lowercase()
         return when (main) {

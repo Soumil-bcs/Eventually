@@ -69,7 +69,7 @@ class CvTest {
     @Test
     fun linesAndStreak() {
         val e = CareerScorer.score(Event(id = "h", title = "Hack&Roll 2027", description = "24-hour hackathon with prizes", organiser = "NUS Hackers", url = "u", startMs = Dates.parse("2027-01-16T10:00:00+08:00")!!.ms))
-        kotlin.test.assertEquals("Competed in Hack&Roll 2027 (NUS Hackers) — Jan 2027", CvLines.line(e))
+        kotlin.test.assertEquals("Competed in Hack&Roll 2027 (NUS Hackers) — January 2027", CvLines.line(e))
         val now = Dates.parse("2027-01-20T12:00:00+08:00")!!.ms
         val w = 7 * 86_400_000L
         kotlin.test.assertEquals(3, CvLines.streak(listOf(now - 86_400_000L, now - w, now - 2 * w, now - 5 * w), now))

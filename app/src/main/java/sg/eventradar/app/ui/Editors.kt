@@ -218,7 +218,7 @@ fun TimesEditor(p: Profile, onChange: (Profile) -> Unit) {
 fun periodText(b: BusyPeriod): String {
     val s = LocalDate.ofEpochDay(b.startDay).atStartOfDay(SGT).toInstant().toEpochMilli()
     val e = LocalDate.ofEpochDay(b.endDay).atStartOfDay(SGT).toInstant().toEpochMilli()
-    return if (b.startDay == b.endDay) Dates.format(s, "EEE d MMM yyyy") else Dates.format(s, "d MMM") + " – " + Dates.format(e, "d MMM yyyy")
+    return if (b.startDay == b.endDay) Dates.format(s, "EEEE d MMMM yyyy") else Dates.format(s, "d MMMM") + " – " + Dates.format(e, "d MMMM yyyy")
 }
 
 @Composable
@@ -231,7 +231,7 @@ fun RegistrationEditor(p: Profile, onChange: (Profile) -> Unit) {
         Field("LinkedIn", p.linkedin, type = KeyboardType.Uri) { onChange(p.copy(linkedin = it)) }
         Field("GitHub", p.github, type = KeyboardType.Uri) { onChange(p.copy(github = it)) }
         Field("Portfolio or website", p.portfolio, type = KeyboardType.Uri) { onChange(p.copy(portfolio = it)) }
-        Field("Resume link", p.resumeLink, placeholder = "e.g. a Google Drive link", type = KeyboardType.Uri) { onChange(p.copy(resumeLink = it)) }
+        Field("Résumé link", p.resumeLink, placeholder = "For example, a Google Drive link", type = KeyboardType.Uri) { onChange(p.copy(resumeLink = it)) }
         Field("Matric number (only if asked)", p.matricNumber) { onChange(p.copy(matricNumber = it)) }
         Field("Dietary needs", p.dietary) { onChange(p.copy(dietary = it)) }
         Field("T-shirt size", p.tshirtSize) { onChange(p.copy(tshirtSize = it)) }

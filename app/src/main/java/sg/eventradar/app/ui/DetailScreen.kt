@@ -198,7 +198,7 @@ fun DetailScreen(
                 if (e.priceText == null && e.isFree == null) "Check the event's page" else null)
             regText(e)?.let { r ->
                 RowDivider()
-                Info(Icons.Filled.HowToReg, r, e.regDeadlineMs?.let { "Closes " + Dates.format(it, "EEE d MMM, h:mm a") + " (" + countdown(it) + ")" }, tint = regColor(e.registration))
+                Info(Icons.Filled.HowToReg, r, e.regDeadlineMs?.let { "Closes " + Dates.format(it, "EEEE d MMMM, h:mm a") + " (" + countdown(it) + ")" }, tint = regColor(e.registration))
             }
             if (e.guestCount != null || e.hosts.isNotEmpty()) {
                 RowDivider()
@@ -282,7 +282,7 @@ fun DetailScreen(
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { openUrl(ctx, s.url) }.padding(vertical = 6.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(s.sourceName, fontWeight = FontWeight.SemiBold, color = c.onSurface)
-                        Hint((if (i == 0) "First found " else "Also listed ") + Dates.format(s.firstSeenMs, "d MMM, h:mm a") + " · " + host(s.url))
+                        Hint((if (i == 0) "First found " else "Also listed ") + Dates.format(s.firstSeenMs, "d MMMM, h:mm a") + " · " + host(s.url))
                     }
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = c.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }

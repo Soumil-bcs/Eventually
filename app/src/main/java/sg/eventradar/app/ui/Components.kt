@@ -58,7 +58,7 @@ fun timeRange(e: Event): String {
     if (e.allDay) return "All day"
     val start = Dates.format(s, "h:mm a")
     val end = e.endMs?.let {
-        if (it / 86_400_000L == s / 86_400_000L) Dates.format(it, "h:mm a") else Dates.format(it, "d MMM, h:mm a")
+        if (it / 86_400_000L == s / 86_400_000L) Dates.format(it, "h:mm a") else Dates.format(it, "d MMMM, h:mm a")
     }
     return if (end != null) "$start – $end" else start
 }
@@ -67,16 +67,16 @@ fun dayLabel(ms: Long): String {
     val d = Instant.ofEpochMilli(ms).atZone(SGT).toLocalDate()
     val today = LocalDate.now(SGT)
     return when (ChronoUnit.DAYS.between(today, d)) {
-        0L -> "Today · " + Dates.format(ms, "EEE d MMM")
-        1L -> "Tomorrow · " + Dates.format(ms, "EEE d MMM")
+        0L -> "Today · " + Dates.format(ms, "EEEE d MMMM")
+        1L -> "Tomorrow · " + Dates.format(ms, "EEEE d MMMM")
         else -> Dates.format(ms, "EEEE d MMMM")
     }
 }
 
-/** For example "Sat 20 Dec, 6:30 PM". */
+/** For example "Saturday 20 December, 6:30 PM". */
 fun whenText(e: Event): String {
     val s = e.startMs ?: return "Date to be confirmed"
-    return Dates.format(s, "EEE d MMM") + if (e.allDay) "" else ", " + Dates.format(s, "h:mm a")
+    return Dates.format(s, "EEEE d MMMM") + if (e.allDay) "" else ", " + Dates.format(s, "h:mm a")
 }
 
 /** "Today", "Tomorrow", "In 5 days": always about when the event happens. */
@@ -601,7 +601,9 @@ fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
             Icon(Icons.Filled.EventNote, null, tint = c.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp).size(22.dp))
         } else {
             Text(Dates.format(ms, "d"), color = c.onSurface, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, modifier = Modifier.padding(top = 2.dp))
-            Text(Dates.format(ms, "MMM"), color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, modifier = Modifier.padding(bottom = 5.dp))
+            val month = Dates.format(ms, "MMMM")
+            // Full month names: "September" needs a smaller size to fit the 62 dp tile on one line.
+            Text(month, color = c.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = if (month.length > 7) 9.sp else 11.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(bottom = 5.dp))
         }
     }
 }
@@ -662,7 +664,7 @@ fun EventCard(
             Column(Modifier.weight(1f)) {
                 Text(e.title, style = MaterialTheme.typography.titleMedium, color = c.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
-                    if (e.startMs != null) Dates.format(e.startMs!!, "EEE d MMM") + (if (e.allDay) "" else ", " + Dates.format(e.startMs!!, "h:mm a")) else null,
+                    if (e.startMs != null) Dates.format(e.startMs!!, "EEEE d MMMM") + (if (e.allDay) "" else ", " + Dates.format(e.startMs!!, "h:mm a")) else null,
                     e.venueName ?: if (e.isOnline) "Online" else null,
                     travel,
                     if (e.isFree == true) "Free" else e.priceText,

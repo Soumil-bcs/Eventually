@@ -28,7 +28,7 @@ object DontMiss {
             e.registration == RegStatus.NOT_YET_OPEN -> "Registration hasn't opened yet: be ready the day it does"
             e.registration == RegStatus.NEAR_CAPACITY -> "Almost full" + (e.spotsRemaining?.let { ": only $it ${if (it == 1) "place" else "places"} left" } ?: "")
             e.spotsRemaining != null && e.spotsRemaining <= 30 -> "Only ${e.spotsRemaining} places left"
-            e.regDeadlineMs != null && e.regDeadlineMs > now -> "Applications close ${Dates.format(e.regDeadlineMs, "EEE d MMM")}"
+            e.regDeadlineMs != null && e.regDeadlineMs > now -> "Applications close ${Dates.format(e.regDeadlineMs, "EEEE d MMMM")}"
             e.gains.any { it.type == GainType.COMPETITION } -> "Competition: teams and places fill up early"
             e.registration == RegStatus.APPROVAL_REQUIRED -> "The host chooses who attends: apply early"
             limitedText.containsMatchIn(text) -> "Limited places"
