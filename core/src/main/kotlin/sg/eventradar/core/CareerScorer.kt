@@ -70,7 +70,7 @@ object CareerScorer {
         "\\b(party|parties|concert|gig|yoga|pilates|meditation|wine|whisky|whiskey|beer|cocktails?|brunch|dating|singles|speed dating|karaoke|" +
             "run club|running club|hike|hikes|hiking|hikers?|trek|trekking|forest (?:walk|trail|hike|bathing|trek)s?|mud|muddy|nature walks?|nature lovers?|" +
             "gardening|gardeners?|green thumbs?|herbs|botanic\\w*|birdwatch\\w*|kayak\\w*|camping|picnics?|island hopping|" +
-            "zumba|dance|clubbing|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
+            "zumba|dance|clubbing|pickleball|badminton|tennis|futsal|cycling|bike ride|brompton|flowers?|floral|bouquets?|ikebana|miniature painting|painting class|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
             "kids|children|toddlers?|family day|parenting|bazaar|flea market|countdown|christmas party|movie night|board games?|" +
             "mahjong|mums?|moms?|mothers?|mummies|mummy|mommy|new parents|parents|babies|baby|pregnan\\w*|maternity|choir|singing|sing|sing-?along|retirees|seniors? club|knitting|crochet|cooking class|baking|" +
             "mahjong|wellness retreat|sound bath|breathwork|fitness|bootcamp workout|marathon|cycling|religious|worship|church|prayer)\\b",

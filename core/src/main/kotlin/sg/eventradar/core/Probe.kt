@@ -24,7 +24,8 @@ private fun diagnose(url: String) {
             println("links=${links.size}; event-ish:")
             links.filter { it.contains("event", true) }.take(25).forEach { println("   $it") }
             Regex("https?:\\/?\\/?[^\"'\\s]{0,80}(api|graphql|json)[^\"'\\s]{0,80}").findAll(body).map { it.value }.distinct().take(12).forEach { println("   api? $it") }
-            if (url.endsWith(".json") || r.header("content-type")?.contains("json") == true) println(body.take(1500))
+            if (url.endsWith(".json") || r.header("content-type")?.contains("json") == true || url.endsWith("/ical")) println(body.take(1500))
+            if (url.contains("vtools.ieee.org/m/")) Regex("(?i)(date|time|start)[^<]{0,120}").findAll(doc.text()).take(8).forEach { println("   text: ${it.value}") }
         }
     }.onFailure { println("ERROR ${it.message}") }
 }

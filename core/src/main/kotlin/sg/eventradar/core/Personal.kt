@@ -61,6 +61,20 @@ object Personal {
         "environment|sustainab" to setOf(GREEN, POLICY, ENG),
     ).map { (re, t) -> Regex(re, RegexOption.IGNORE_CASE) to t }
 
+    /** The one or two topics at the heart of each kind of degree: events on these rank above general tech events. */
+    private val coreTopics: List<Pair<Regex, Set<String>>> = listOf(
+        "comput|software|information (systems|technology|engineering)|artificial|\\bai\\b|cyber|data science" to setOf(SWE, AI),
+        "business|management|commerce|entrepreneur|marketing" to setOf(BIZ, FIN),
+        "accountan|accounting" to setOf(ACC),
+        "economics|finance|banking|actuarial|quantitative" to setOf(FIN),
+        "electrical|electronic|mechanical|civil|chemical|aerospace|materials|robotic|mechatronic" to setOf(ENG),
+    ).map { (re, t) -> Regex(re, RegexOption.IGNORE_CASE) to t }
+
+    fun coreTopics(p: Profile): Set<String> {
+        val courses = p.allCourses
+        return if (courses.isBlank()) emptySet() else coreTopics.filter { it.first.containsMatchIn(courses) }.flatMap { it.second }.toSet()
+    }
+
     private val commonWords = setOf("bachelor", "bachelors", "science", "sciences", "studies", "engineering", "with", "and", "honours", "degree",
         "major", "minor", "second", "double", "specialisation", "the", "of", "in", "for", "technology", "systems", "design", "management")
 
@@ -101,7 +115,11 @@ object Personal {
             val hit = e.topics.filter { it in field }
             val hiring = e.gains.any { it.type == GainType.HIRING }
             when {
-                hit.isNotEmpty() -> { s += 10; why += "Fits your field (${hit.first().lowercase()})" }
+                hit.isNotEmpty() -> {
+                    val core = hit.firstOrNull { it in coreTopics(p) }
+                    if (core != null) { s += 18; why += "Core to your degree (${core.lowercase()})" }
+                    else { s += 10; why += "Fits your field (${hit.first().lowercase()})" }
+                }
                 flagship -> {}
                 e.topics.isEmpty() && !hiring -> { s -= 25; why += "Not linked to your field" }
                 e.topics.isNotEmpty() -> { s -= 15; why += "Mostly for other fields" }
