@@ -47,11 +47,11 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/EventRadar-0.1.${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/*.apk "out/Eventually-0.1.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: EventRadar-0.1.${{ github.run_number }}
+          name: Eventually-0.1.${{ github.run_number }}
           path: out/*.apk
 
       - name: Publish release
@@ -59,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v0.1.${{ github.run_number }}" out/*.apk \
-            --title "Event Radar 0.1.${{ github.run_number }}" \
+            --title "Eventually 0.1.${{ github.run_number }}" \
             --notes "Built from ${GITHUB_SHA::7}. Download the APK below and open it on your phone to install or update." \
             --latest
 
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: EventRadar-0.1.${{ github.run_number }}
+          name: Eventually-0.1.${{ github.run_number }}
           path: out
       - name: Put the APK in the site
         run: |

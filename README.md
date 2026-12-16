@@ -29,12 +29,12 @@ Everything runs **on the phone**, with no server, no account and no paid API. Ev
 
 ## Install / update on your phone
 
-1. Open the latest release on GitHub (signed in), and download `EventRadar-*.apk`.
+1. Open https://eventually-7iq.pages.dev on your phone (or the latest GitHub release) and download the app file.
 2. Open the file and allow your browser or file manager to "install unknown apps".
-3. Open Event Radar and allow notifications. Then go to **Sources → Allow background running**. On Samsung, also check Settings › Battery › Background usage limits, and make sure Event Radar isn't listed under "Sleeping apps".
+3. Open Eventually and allow notifications and background running. On Samsung, also check Settings › Battery › Background usage limits, and make sure Eventually isn't listed under "Sleeping apps".
 
-New versions install over the old one and keep your saved events.
+New versions install over the old one and keep your saved events. Versions built before 16 December 2026 used an older signing key: uninstall that one first, then restore your backup.
 
-## Before making this repo public
+## Signing
 
 The release signing key is not in this repo. CI reads it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` Actions secrets, so every release installs over the last one. Builds without those secrets are unsigned.
