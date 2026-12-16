@@ -73,6 +73,7 @@ object CareerScorer {
             "zumba|dance|clubbing|pickleball|badminton|tennis|futsal|cycling|bike ride|brompton|flowers?|floral|bouquets?|ikebana|miniature painting|painting class|rave|dj|tarot|astrology|pottery|art jam|candle making|terrarium|" +
             "kids|children|toddlers?|family day|parenting|bazaar|flea market|countdown|christmas party|movie night|board games?|" +
             "mahjong|mums?|moms?|mothers?|mummies|mummy|mommy|new parents|parents|babies|baby|pregnan\\w*|maternity|choir|singing|sing|sing-?along|retirees|seniors? club|knitting|crochet|cooking class|baking|" +
+            "focus groups?|focus group discussions?|research participants?|participants (?:needed|wanted)|token of appreciation|paid (?:study|survey)|survey participants?|" +
             "mahjong|wellness retreat|sound bath|breathwork|fitness|bootcamp workout|marathon|cycling|religious|worship|church|prayer)\\b",
         RegexOption.IGNORE_CASE,
     )

@@ -33,3 +33,13 @@ class FeedTest {
         assertTrue(feed.events.single().description.length <= 701)
     }
 }
+
+class FocusGroupTest {
+    @Test
+    fun researchFocusGroupIsNotACareerEvent() {
+        val e = CareerScorer.score(Event(id = "f", title = "SHARE YOUR WORKPLACE STORY In-Person Focus Group Discussion",
+            description = "In-Person Research Focus Group. We are exploring cross-cultural collaboration in Singapore workplaces. Token of Appreciation provided. Meet the research team.",
+            url = "u"))
+        kotlin.test.assertTrue(e.score < CareerScorer.MIN_SHOWN, "score was ${e.score}")
+    }
+}
