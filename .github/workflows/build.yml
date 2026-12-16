@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['site/**', '.github/workflows/site.yml', '.github/workflows/feed.yml', '.github/workflows/probe.yml', 'core/src/main/kotlin/sg/eventradar/core/Feed.kt', 'core/src/test/**', 'core/build.gradle.kts', 'README.md']
+    paths-ignore: ['site/**', 'extension/**', '.github/workflows/site.yml', '.github/workflows/feed.yml', '.github/workflows/probe.yml', 'core/src/main/kotlin/sg/eventradar/core/Feed.kt', 'core/src/test/**', 'core/build.gradle.kts', 'README.md']
   workflow_dispatch:
 
 permissions:
@@ -98,6 +98,8 @@ jobs:
         run: |
           cp out/*.apk site/Eventually.apk
           echo "0.1.${{ github.run_number }}" > site/version.txt
+      - name: Package the browser extension
+        run: bash extension/package.sh site/downloads
       - uses: actions/upload-artifact@v4
         with:
           name: site
