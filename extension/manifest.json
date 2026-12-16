@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Eventually: career events in Singapore",
+  "short_name": "Eventually",
+  "version": "1.0.0",
+  "description": "Hackathons, career talks and industry events in Singapore, the moment they appear, ranked for your course.",
+  "icons": { "48": "icon-48.png", "128": "icon-128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Eventually", "default_icon": { "48": "icon-48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["alarms", "notifications", "storage"],
+  "host_permissions": ["https://raw.githubusercontent.com/*"],
+  "homepage_url": "https://eventually-7iq.pages.dev"
+}

@@ -141,6 +141,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
 
 
 /* ---------- motion ---------- */
+.grid.two{grid-template-columns:1fr 1fr}
+@media (max-width:600px){.grid.two{grid-template-columns:1fr}}
 .reveal{opacity:0;transform:translateY(46px) scale(.965);filter:blur(8px);transition:opacity .9s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.16,1,.3,1),filter .9s ease}
 .reveal.in{opacity:1;transform:none;filter:none}
 .hero h1 .w{display:inline-block;opacity:0;transform:translateY(.55em);filter:blur(10px);animation:wordIn 1s cubic-bezier(.16,1,.3,1) forwards}
@@ -241,6 +243,7 @@ footer a{color:var(--sky)}
       <a href="#features">What it does</a>
       <a href="#attend">Can you attend?</a>
       <a href="#sources">Sources</a>
+      <a href="#web">iPhone and computer</a>
       <a href="#install">Install</a>
       <a href="#questions">Questions</a>
     </nav>
@@ -259,7 +262,7 @@ footer a{color:var(--sky)}
         <a class="btn primary" href="#install"><svg><use href="#i-down"/></svg>Download for Android</a>
         <a class="btn ghost" href="https://github.com/Soumil-bcs/Eventually"><svg><use href="#i-github"/></svg>View on GitHub</a>
       </div>
-      <p class="note fade" style="animation-delay:.85s">No account. No advertisements. Your details never leave your phone.</p>
+      <p class="note fade" style="animation-delay:.85s">On iPhone or a computer? <a href="app/" style="color:var(--sky);font-weight:650">Open the web version</a>. No account and no advertisements.</p>
     </div>
 
     <div class="stage" aria-hidden="true"><div class="rise">
@@ -392,6 +395,25 @@ footer a{color:var(--sky)}
     </div>
   </section>
 
+  <section id="web">
+    <div class="kicker reveal"><svg><use href="#i-phone"/></svg>iPhone and computer</div>
+    <h2 class="reveal">Not on Android? Use it in your browser.</h2>
+    <p class="sub reveal">The same events, ranked for you, on any phone or computer. Your details stay in your browser.</p>
+    <div class="grid two">
+      <div class="card reveal"><div class="ic"><svg><use href="#i-phone"/></svg></div><h3>Web app</h3>
+        <p>Works on iPhone, iPad, Mac and Windows. On iPhone, open it in Safari, tap Share, then Add to Home Screen, and it opens like an app.</p>
+        <a class="btn primary small" style="margin-top:16px" href="app/">Open Eventually in your browser</a></div>
+      <div class="card reveal" id="extension"><div class="ic"><svg><use href="#i-bell"/></svg></div><h3>Browser extension</h3>
+        <p>For Chrome, Edge and Firefox on a computer. It checks every 30 minutes and shows a desktop alert when an event worth applying for appears.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+          <a class="btn primary small" href="downloads/eventually-chrome.zip" download>Chrome and Edge</a>
+          <a class="btn ghost small" href="downloads/eventually-firefox.zip" download>Firefox</a></div></div>
+    </div>
+    <details class="reveal" style="margin-top:14px"><summary>How to install the extension</summary>
+      <p><b>Chrome or Edge:</b> unzip the download. Open chrome://extensions (or edge://extensions), turn on Developer mode, choose Load unpacked, and pick the unzipped folder. Pin Eventually from the puzzle-piece menu.<br><br>
+      <b>Firefox:</b> open about:debugging, choose This Firefox, then Load Temporary Add-on, and pick the zip. Firefox removes it when it restarts until it is published on the Firefox add-ons site.</p></details>
+  </section>
+
   <section id="install">
     <div class="kicker reveal"><svg><use href="#i-phone"/></svg>Install</div>
     <h2 class="reveal">Get it on your Android phone.</h2>
@@ -414,7 +436,7 @@ footer a{color:var(--sky)}
     <div style="margin-top:26px">
       <details class="reveal"><summary>Is it really free?</summary><p>Yes. There is no server to pay for, because your phone does all the work, so there is nothing to charge for. No advertisements and no subscriptions.</p></details>
       <details class="reveal"><summary>What happens to my details?</summary><p>They stay on your phone, encrypted. Nothing is sent anywhere except the normal requests to event websites. You can edit or delete everything from the My data screen.</p></details>
-      <details class="reveal"><summary>Is there an iPhone version?</summary><p>Not yet. Apple only allows apps through the App Store or TestFlight, which needs a paid developer account. It may come later.</p></details>
+      <details class="reveal"><summary>Is there an iPhone version?</summary><p>Yes, as a <a href="app/" style="color:var(--sky)">web app</a>. Open it in Safari and add it to your home screen. A full App Store app needs a paid Apple developer account, so it may come later.</p></details>
       <details class="reveal"><summary>Which universities does it support?</summary><p>Any university in Singapore. The deepest coverage today is for computing students at NTU and NUS, with more sources being added.</p></details>
       <details class="reveal"><summary>Can I see how it works?</summary><p>Yes. All of the code is open on <a href="https://github.com/Soumil-bcs/Eventually" style="color:var(--sky)">GitHub</a>, so you can check exactly what the app does with your data.</p></details>
       <details class="reveal"><summary>Why does it only show career events?</summary><p>Because that is the point. Social events and leisure activities are everywhere already. Eventually is for the events that lead to internships, jobs and real skills.</p></details>

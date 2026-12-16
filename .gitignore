@@ -8,3 +8,4 @@ local.properties
 captures/
 .kotlin/
 *.jks
+site/app/_test_events.json
