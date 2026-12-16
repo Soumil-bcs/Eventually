@@ -3,7 +3,7 @@
 # Usage: extension/package.sh <output folder>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$here/.."; out="${1:-$root/site/downloads}"
-work="$(mktemp -d)"; mkdir -p "$out"
+mkdir -p "$out"; out="$(cd "$out" && pwd)"; work="$(mktemp -d)"
 cp "$here"/{manifest.json,background.js,ext.js} "$work/"
 cp "$root/site/app/"{app.js,app.css,match.js} "$work/"
 cp "$root/site/app/icon-192.png" "$work/icon-128.png"; cp "$root/site/app/icon-180.png" "$work/icon-48.png"
