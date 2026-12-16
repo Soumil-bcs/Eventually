@@ -57,7 +57,7 @@ header.top{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top
 @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
 .date{width:64px;flex:none;border-radius:14px;overflow:hidden;border:1px solid var(--line2);text-align:center;background:var(--card2);align-self:flex-start}
 .date .band{background:var(--sky2);color:#fff;font-size:10px;font-weight:780;letter-spacing:.3px;padding:4px 2px;text-transform:uppercase;white-space:nowrap}
-.date .band.soon{background:#2b8a5a}.date .band.today{background:#1b7f4a}.date .band.tbc{background:var(--line2);color:var(--text)}
+/* green (today) to blue (a month away), white text at least 4.5:1 contrast */.date .band.d0{background:#1b7f4a}.date .band.d1{background:#008564}.date .band.d2{background:#00847b}.date .band.d3{background:#008294}.date .band.d4{background:#007ead}.date .band.d5{background:#007bc6}.date .band.d6{background:#1876db}.date .band.tbc{background:var(--line2);color:var(--text)}
 .date .d{font-size:22px;font-weight:780;line-height:1.1;padding-top:4px}
 .date .m{font-size:11.5px;color:var(--muted);padding-bottom:6px}
 .ev .body{flex:1;min-width:0}

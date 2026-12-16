@@ -114,11 +114,14 @@
   }
 
   // ---------- pieces ----------
+  // Date colour runs from green (today) through teal to blue (a month or more away).
+  // Same seven steps as the Android app and the website: d0 today, d1 tomorrow, d2 2-3 days,
+  // d3 4-7 days, d4 8-14 days, d5 15-30 days, d6 more than 30 days.
+  function nearStep(d) { return d <= 0 ? 0 : d === 1 ? 1 : d <= 3 ? 2 : d <= 7 ? 3 : d <= 14 ? 4 : d <= 30 ? 5 : 6; }
   function dateTile(e) {
     if (e.start == null) return `<div class="date"><div class="band tbc">To be set</div><div class="d">?</div><div class="m">Date</div></div>`;
     const d = dayDiff(e.start), t = M.sgt(e.start);
-    const cls = d <= 0 ? "today" : d <= 4 ? "soon" : "";
-    return `<div class="date"><div class="band ${cls}">${esc(until(e.start))}</div><div class="d">${t.date}</div><div class="m">${MONTHS[t.month]}</div></div>`;
+    return `<div class="date"><div class="band d${nearStep(d)}">${esc(until(e.start))}</div><div class="d">${t.date}</div><div class="m">${MONTHS[t.month]}</div></div>`;
   }
   function card(e, opts = {}) {
     const m = matchOf(e), place = e.online ? "Online" : (e.venue || e.address || "Venue to be confirmed");
@@ -186,6 +189,7 @@
     return header("Settings", "")
       + `<div class="card">${row("setup", "user", "Your details", p ? esc([p.university, p.course, p.year && "Year " + p.year].filter(Boolean).join(" · ")) : "Not set up yet")}</div>`
       + `<div class="section">${icon("bulb")}Look</div><div class="card">${row("theme", "moon", "Theme", themeName)}</div>`
+      + (window.EVENTUALLY_EXT ? "" : `<div class="section">${icon("bolt")}Alerts</div><div class="note"><b>This web app does not send alerts.</b> It only shows new events when you open it, and nothing happens while it is closed. To get an alert the moment an event worth applying for appears, use the Android app or the browser extension below.</div>`)
       + `<div class="section">${icon("phone")}Get it on your devices</div><div class="card">`
       + row("install", "phone", "Add to your home screen", "Works like an app on iPhone and Android")
       + `<a class="setrow" href="${SITE}#install" target="_blank" style="color:inherit;text-decoration:none"><span class="ri">${icon("phone")}</span><span><b>Android app</b><span>Background checks and instant alerts</span></span></a>`

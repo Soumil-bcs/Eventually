@@ -66,7 +66,7 @@ h1 .acc{color:var(--sky);font-style:normal}
 .ev{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:11px;display:flex;gap:11px;margin-bottom:10px}
 .date{width:58px;flex:none;border-radius:12px;overflow:hidden;border:1px solid var(--line2);text-align:center;background:var(--card2)}
 .date .band{background:var(--sky2);color:#fff;font-size:8.5px;font-weight:750;letter-spacing:.3px;padding:3px 0;white-space:nowrap;text-transform:uppercase}
-.date .band.soon{background:#2b8a5a}
+.date .band.d0{background:#1b7f4a}.date .band.d1{background:#008564}.date .band.d2{background:#00847b}.date .band.d3{background:#008294}.date .band.d4{background:#007ead}.date .band.d5{background:#007bc6}.date .band.d6{background:#1876db}
 .date .d{font-size:20px;font-weight:750;line-height:1.1;padding-top:3px}
 .date .m{font-size:10.5px;color:var(--muted);padding-bottom:4px}
 .ev .t{font-weight:650;font-size:13px;line-height:1.3}
@@ -129,6 +129,17 @@ h2{font-size:clamp(28px,3.6vw,40px);letter-spacing:-.8px;line-height:1.12;max-wi
 .dl .info span{color:var(--muted);font-size:15px}
 
 /* questions */
+.guide .gbody{padding:0 22px 20px}
+.guide .gintro{color:var(--muted);font-size:15px;margin-bottom:6px}
+.guide h4{font-size:16px;margin:20px 0 10px}
+.gsteps{list-style:none;counter-reset:g;display:grid;gap:10px;padding:0;margin:0}
+.gsteps li{counter-increment:g;position:relative;border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:12px 14px 12px 50px;color:var(--muted);font-size:15px;line-height:1.5}
+.gsteps li::before{content:counter(g);position:absolute;left:14px;top:12px;width:24px;height:24px;border-radius:50%;background:var(--sky2);color:#fff;font-weight:750;font-size:13px;display:grid;place-items:center}
+.gsteps.plain li{padding-left:14px}.gsteps.plain li::before{display:none}
+.gsteps b{color:var(--text)}
+.guide code,.card code{background:var(--skybg);color:var(--sky);border-radius:6px;padding:1px 6px;font-size:.92em}
+.nb{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:12px;color:var(--muted);font-size:14px}
+.nb b{color:var(--text)}
 details{border:1px solid var(--line);background:var(--card);border-radius:18px;margin-top:10px;overflow:hidden}
 summary{cursor:pointer;list-style:none;padding:18px 20px;font-weight:650;display:flex;justify-content:space-between;align-items:center;gap:14px}
 summary::-webkit-details-marker{display:none}
@@ -272,25 +283,25 @@ footer a{color:var(--sky)}
           <div class="ph-h"><h3>Don't miss</h3><div class="round"><svg><use href="#i-sliders"/></svg></div></div>
           <div class="alert"><svg><use href="#i-bolt"/></svg><div><b>Apply early: places are limited</b><span>Found 12 minutes ago. Registration closes before the event.</span></div></div>
           <div class="ev">
-            <div class="date"><div class="band">In 31 days</div><div class="d">16</div><div class="m">January</div></div>
+            <div class="date"><div class="band d6">In 31 days</div><div class="d">16</div><div class="m">January</div></div>
             <div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Saturday · NUS School of Computing</div>
               <div class="chips"><span class="chip" style="color:var(--comp)">Competition</span><span class="chip" style="color:var(--skill)">Skills</span></div></div>
             <div class="score">92</div>
           </div>
           <div class="ev">
-            <div class="date"><div class="band soon">In 4 days</div><div class="d">20</div><div class="m">December</div></div>
+            <div class="date"><div class="band d3">In 4 days</div><div class="d">20</div><div class="m">December</div></div>
             <div><div class="t">Industry project programme: applications close</div><div class="meta">Sunday · Online</div>
               <div class="chips"><span class="chip" style="color:var(--hire)">Hiring</span><span class="chip" style="color:var(--ment)">Mentorship</span></div></div>
             <div class="score">88</div>
           </div>
           <div class="ev">
-            <div class="date"><div class="band">In 9 days</div><div class="d">25</div><div class="m">December</div></div>
+            <div class="date"><div class="band d4">In 9 days</div><div class="d">25</div><div class="m">December</div></div>
             <div><div class="t">Capture the flag challenge for students</div><div class="meta">Self-paced · Online</div>
               <div class="chips"><span class="chip" style="color:var(--comp)">Competition</span><span class="chip" style="color:var(--ind)">Industry</span></div></div>
             <div class="score">74</div>
           </div>
           <div class="ev">
-            <div class="date"><div class="band">In 12 days</div><div class="d">28</div><div class="m">December</div></div>
+            <div class="date"><div class="band d4">In 12 days</div><div class="d">28</div><div class="m">December</div></div>
             <div><div class="t">Backend engineering meetup and hiring night</div><div class="meta">Monday · One-north</div>
               <div class="chips"><span class="chip" style="color:var(--hire)">Hiring</span></div></div>
             <div class="score">69</div>
@@ -316,8 +327,8 @@ footer a{color:var(--sky)}
         <div class="status"><span>9:41</span><span>●●● ▮</span></div>
         <div class="ph-h"><h3>Don't miss</h3><div class="round"><svg><use href="#i-sliders"/></svg></div></div>
         <div class="alert"><svg><use href="#i-bell"/></svg><div><b>New: places are limited</b><span>Found 3 minutes ago on a hackathon's own site.</span></div></div>
-        <div class="ev"><div class="date"><div class="band">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Saturday · NUS School of Computing</div><div class="chips"><span class="chip" style="color:var(--comp)">Competition</span></div></div><div class="score">92</div></div>
-        <div class="ev"><div class="date"><div class="band soon">In 4 days</div><div class="d">20</div><div class="m">December</div></div><div><div class="t">Industry project programme: applications close</div><div class="meta">Sunday · Online</div><div class="chips"><span class="chip" style="color:var(--hire)">Hiring</span></div></div><div class="score">88</div></div>
+        <div class="ev"><div class="date"><div class="band d6">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Saturday · NUS School of Computing</div><div class="chips"><span class="chip" style="color:var(--comp)">Competition</span></div></div><div class="score">92</div></div>
+        <div class="ev"><div class="date"><div class="band d3">In 4 days</div><div class="d">20</div><div class="m">December</div></div><div><div class="t">Industry project programme: applications close</div><div class="meta">Sunday · Online</div><div class="chips"><span class="chip" style="color:var(--hire)">Hiring</span></div></div><div class="score">88</div></div>
       </div>
       <div class="layer" data-l="1">
         <div class="status"><span>9:41</span><span>●●● ▮</span></div>
@@ -331,8 +342,8 @@ footer a{color:var(--sky)}
       <div class="layer" data-l="2">
         <div class="status"><span>9:41</span><span>●●● ▮</span></div>
         <div class="ph-h"><h3>Saved</h3><div class="round"><svg><use href="#i-cal"/></svg></div></div>
-        <div class="ev"><div class="date"><div class="band">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Going · Saturday 10:00</div><div class="chips"><span class="chip" style="color:var(--good)">Going</span></div></div></div>
-        <div class="ev"><div class="date"><div class="band">In 12 days</div><div class="d">28</div><div class="m">December</div></div><div><div class="t">Backend engineering meetup and hiring night</div><div class="meta">Saved · Monday 19:00</div></div></div>
+        <div class="ev"><div class="date"><div class="band d6">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Going · Saturday 10:00</div><div class="chips"><span class="chip" style="color:var(--good)">Going</span></div></div></div>
+        <div class="ev"><div class="date"><div class="band d4">In 12 days</div><div class="d">28</div><div class="m">December</div></div><div><div class="t">Backend engineering meetup and hiring night</div><div class="meta">Saved · Monday 19:00</div></div></div>
         <div class="toast"><svg><use href="#i-check"/></svg>Added to your calendar, with a reminder 1 hour before</div>
       </div>
       <div class="pill"><i><svg><use href="#i-home"/></svg></i><i><svg><use href="#i-star"/></svg></i><i class="on"><svg><use href="#i-bolt"/></svg></i><i><svg><use href="#i-bookmark"/></svg></i><i><svg><use href="#i-gear"/></svg></i></div>
@@ -402,6 +413,7 @@ footer a{color:var(--sky)}
     <div class="grid two">
       <div class="card reveal"><div class="ic"><svg><use href="#i-phone"/></svg></div><h3>Web app</h3>
         <p>Works on iPhone, iPad, Mac and Windows. On iPhone, open it in Safari, tap Share, then Add to Home Screen, and it opens like an app.</p>
+        <p class="nb"><b>No alerts:</b> the web app only shows new events when you open it. For alerts, use the Android app or the browser extension.</p>
         <a class="btn primary small" style="margin-top:16px" href="app/">Open Eventually in your browser</a></div>
       <div class="card reveal" id="extension"><div class="ic"><svg><use href="#i-bell"/></svg></div><h3>Browser extension</h3>
         <p>For Chrome, Edge and Firefox on a computer. It checks every 30 minutes and shows a desktop alert when an event worth applying for appears.</p>
@@ -409,9 +421,35 @@ footer a{color:var(--sky)}
           <a class="btn primary small" href="downloads/eventually-chrome.zip" download>Chrome and Edge</a>
           <a class="btn ghost small" href="downloads/eventually-firefox.zip" download>Firefox</a></div></div>
     </div>
-    <details class="reveal" style="margin-top:14px"><summary>How to install the extension</summary>
-      <p><b>Chrome or Edge:</b> unzip the download. Open chrome://extensions (or edge://extensions), turn on Developer mode, choose Load unpacked, and pick the unzipped folder. Pin Eventually from the puzzle-piece menu.<br><br>
-      <b>Firefox:</b> open about:debugging, choose This Firefox, then Load Temporary Add-on, and pick the zip. Firefox removes it when it restarts until it is published on the Firefox add-ons site.</p></details>
+    <details class="reveal guide" style="margin-top:14px"><summary>How to install the extension, step by step</summary>
+      <div class="gbody">
+      <p class="gintro">It takes about three minutes. The extension is not in the browser stores, so you add it yourself in "developer mode". That only means you are adding it from a file instead of a store. It is safe, and you can remove it at any time.</p>
+      <h4>Google Chrome or Microsoft Edge</h4>
+      <ol class="gsteps">
+        <li><b>Download the file.</b> Click the <b>Chrome and Edge</b> button above. A file called <code>eventually-chrome.zip</code> goes into your Downloads folder.</li>
+        <li><b>Unzip it.</b> Open your Downloads folder. On Windows, right-click the file and choose <b>Extract All</b>, then <b>Extract</b>. On a Mac, double-click the file. You now have a normal folder called <code>eventually-chrome</code>. Keep this folder; do not delete it, or the extension stops working.</li>
+        <li><b>Open the extensions page.</b> Click the address bar at the top of the browser, type <code>chrome://extensions</code> (in Edge, type <code>edge://extensions</code>) and press Enter.</li>
+        <li><b>Turn on Developer mode.</b> In Chrome, the switch is in the top right corner of the page. In Edge, it is in the menu on the left. Click it so it turns on.</li>
+        <li><b>Load the folder.</b> Click the new <b>Load unpacked</b> button. A window opens: find the <code>eventually-chrome</code> folder from step 2, click it once, then click <b>Select Folder</b>. Eventually now appears in the list.</li>
+        <li><b>Pin it to the toolbar.</b> Click the puzzle-piece icon to the right of the address bar, then click the pin next to Eventually. Its icon now stays next to the address bar.</li>
+        <li><b>Set it up.</b> Click the Eventually icon, then fill in your university, course and year. That is it: the extension now checks for new events every 30 minutes, even when its window is closed, and shows an alert in the corner of your screen.</li>
+      </ol>
+      <h4>Mozilla Firefox</h4>
+      <ol class="gsteps">
+        <li><b>Download the file.</b> Click the <b>Firefox</b> button above. A file called <code>eventually-firefox.zip</code> goes into your Downloads folder. Do not unzip it.</li>
+        <li><b>Open the add-on loader.</b> Click the address bar, type <code>about:debugging#/runtime/this-firefox</code> and press Enter.</li>
+        <li><b>Load the file.</b> Click <b>Load Temporary Add-on</b>, find <code>eventually-firefox.zip</code> in your Downloads folder, click it once, then click <b>Open</b>.</li>
+        <li><b>Set it up.</b> Click the puzzle-piece icon in the toolbar, click Eventually, and fill in your details.</li>
+      </ol>
+      <p class="nb"><b>Firefox note:</b> Firefox removes add-ons loaded this way every time it closes, so you repeat steps 2 and 3 after each restart. Chrome and Edge keep the extension.</p>
+      <h4>If something goes wrong</h4>
+      <ul class="gsteps plain">
+        <li><b>"Manifest file is missing or unreadable":</b> you picked the zip file or the wrong folder. Pick the unzipped <code>eventually-chrome</code> folder, the one that has a file called <code>manifest.json</code> directly inside it.</li>
+        <li><b>No alerts appear:</b> check that notifications are on for your browser in your computer's settings (Windows: Settings, System, Notifications; Mac: System Settings, Notifications).</li>
+        <li><b>Chrome shows a "developer mode extensions" warning:</b> that is normal for anything added from a file. Click the X to close it.</li>
+        <li><b>To remove it:</b> open the extensions page again and click <b>Remove</b> under Eventually.</li>
+      </ul>
+      </div></details>
   </section>
 
   <section id="install">
