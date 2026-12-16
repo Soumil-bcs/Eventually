@@ -49,7 +49,7 @@ a{color:inherit;text-decoration:none}
 .tag{display:inline-flex;align-items:center;gap:8px;padding:6px 12px 6px 8px;border:1px solid var(--line2);border-radius:999px;color:var(--muted);font-size:13.5px;margin-bottom:22px}
 .tag b{background:var(--skybg);color:var(--sky);padding:2px 9px;border-radius:999px;font-weight:650}
 h1{font-size:clamp(38px,5.6vw,64px);line-height:1.04;letter-spacing:-1.6px;font-weight:780}
-h1 span{color:var(--sky)}
+h1 .acc{color:var(--sky);font-style:normal}
 .lead{color:var(--muted);font-size:18.5px;margin:22px 0 30px;max-width:33em}
 .cta{display:flex;flex-wrap:wrap;gap:12px}
 .note{color:var(--dim);font-size:13.5px;margin-top:16px}
@@ -139,16 +139,59 @@ details p{padding:0 20px 18px;color:var(--muted)}
 footer{border-top:1px solid var(--line);margin-top:40px;padding:30px 0 50px;color:var(--dim);font-size:14px}
 footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}
 
-.reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .7s cubic-bezier(.2,1,.3,1)}
-.reveal.in{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+
+/* ---------- motion ---------- */
+.reveal{opacity:0;transform:translateY(46px) scale(.965);filter:blur(8px);transition:opacity .9s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.16,1,.3,1),filter .9s ease}
+.reveal.in{opacity:1;transform:none;filter:none}
+.hero h1 .w{display:inline-block;opacity:0;transform:translateY(.55em);filter:blur(10px);animation:wordIn 1s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes wordIn{to{opacity:1;transform:none;filter:none}}
+.hero .fade{opacity:0;animation:wordIn 1s cubic-bezier(.16,1,.3,1) forwards}
+.stage{perspective:1400px}
+.stage .phone{transform:translateY(calc(var(--hp,0)*-60px)) rotateX(calc(var(--hp,0)*14deg)) scale(calc(1 - var(--hp,0)*.08));transform-origin:50% 0;will-change:transform}
+.stage .rise{opacity:0;transform:translateY(80px) scale(.92);animation:phoneIn 1.4s .35s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes phoneIn{to{opacity:1;transform:none}}
+.statement{padding:120px 0}
+.statement p{font-size:clamp(30px,4.6vw,56px);line-height:1.15;font-weight:760;letter-spacing:-1.2px;max-width:22em}
+.statement .w{color:#2a313c;transition:color .25s}
+.statement .w.lit{color:var(--text)}
+.statement .w.lit.sky{color:var(--sky)}
+.story{position:relative;height:330vh}
+.story .pin{position:sticky;top:0;height:100vh;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:40px}
+.story .steps2{display:grid;gap:26px}
+.story .st2{opacity:.25;transform:translateX(-10px);transition:opacity .5s,transform .6s cubic-bezier(.16,1,.3,1)}
+.story .st2.on{opacity:1;transform:none}
+.story .st2 h3{font-size:clamp(24px,2.6vw,32px);letter-spacing:-.6px;line-height:1.15;margin-bottom:8px}
+.story .st2 p{color:var(--muted);font-size:16.5px;max-width:27em}
+.story .num{color:var(--sky);font-weight:700;font-size:14px;margin-bottom:6px;letter-spacing:.4px}
+.story .screen{height:600px}
+.layer{position:absolute;inset:0;padding:16px 14px 0;opacity:0;transform:translateY(40px) scale(.96);transition:opacity .6s ease,transform .8s cubic-bezier(.16,1,.3,1)}
+.layer.on{opacity:1;transform:none}
+.layer.gone{opacity:0;transform:translateY(-40px) scale(.96)}
+.toast{position:absolute;left:18px;right:18px;bottom:88px;border:1px solid #1f4c78;background:#0d2740;border-radius:16px;padding:12px;font-size:12.5px;display:flex;gap:10px;align-items:center}
+.toast svg{width:18px;height:18px;color:var(--good)}
+.dh{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:linear-gradient(135deg,#123150,#0b1624);height:110px;margin-bottom:12px;position:relative}
+.dh b{position:absolute;left:12px;bottom:10px;font-size:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stat{border:1px solid var(--line);background:rgba(15,19,24,.75);border-radius:var(--r);padding:26px}
+.stat b{display:block;font-size:clamp(36px,3.8vw,50px);letter-spacing:-1.5px;line-height:1;color:var(--sky);font-weight:780}
+.stat span{color:var(--muted);display:block;margin-top:10px}
+.gh{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--line2);color:var(--text)}
+.gh:hover{background:var(--card2)}
+.gh svg{width:20px;height:20px}
+footer a{color:var(--sky)}
+@media (prefers-reduced-motion:reduce){.reveal,.hero h1 .w,.hero .fade,.stage .rise{opacity:1;transform:none;filter:none;animation:none;transition:none}.stage .phone{transform:none}.statement .w{color:var(--text)}.layer{transition:none}}
+@media (max-width:900px){
+  .story{height:auto}.story .pin{position:static;height:auto;grid-template-columns:1fr;padding:30px 0}
+  .story .st2{opacity:1;transform:none}
+  .stats{grid-template-columns:1fr}
+}
 
 @media (max-width:900px){
   .hero,.split{grid-template-columns:1fr}
   .hero{padding-top:44px;gap:40px}
   .grid{grid-template-columns:1fr 1fr}
   .nav{display:none}
-  .bar .btn{margin-left:auto}
+  .bar .gh{margin-left:auto}
 }
 @media (max-width:600px){
   .grid{grid-template-columns:1fr}
@@ -186,6 +229,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
     <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7 8 6 8-6"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3.5 10.5 14M21 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 18.5h3"/></symbol>
   </defs>
 </svg>
@@ -200,24 +244,25 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
       <a href="#install">Install</a>
       <a href="#questions">Questions</a>
     </nav>
+    <a class="gh" href="https://github.com/Soumil-bcs/Eventually" aria-label="Eventually on GitHub"><svg><use href="#i-github"/></svg></a>
     <a class="btn primary small" href="#install"><svg><use href="#i-down"/></svg>Download</a>
   </div>
 </header>
 
 <main class="wrap">
   <div class="hero">
-    <div class="reveal">
-      <div class="tag"><b>Free</b> Android app for students in Singapore</div>
-      <h1>Career events in Singapore, <span>the moment they appear.</span></h1>
-      <p class="lead">Eventually watches university pages, event calendars and hackathon sites for you. It tells you about the hackathons, industry talks and programmes worth your time before the places run out, and it checks whether you are actually allowed to attend.</p>
-      <div class="cta">
+    <div>
+      <div class="tag fade" style="animation-delay:.05s"><b>Free</b> Android app for students in Singapore</div>
+      <h1 data-words>Career events in Singapore, <em class="acc">the moment they appear.</em></h1>
+      <p class="lead fade" style="animation-delay:.55s">Eventually watches university pages, event calendars and hackathon sites for you. It tells you about the hackathons, industry talks and programmes worth your time before the places run out, and it checks whether you are actually allowed to attend.</p>
+      <div class="cta fade" style="animation-delay:.7s">
         <a class="btn primary" href="#install"><svg><use href="#i-down"/></svg>Download for Android</a>
-        <a class="btn ghost" href="#features">See what it does</a>
+        <a class="btn ghost" href="https://github.com/Soumil-bcs/Eventually"><svg><use href="#i-github"/></svg>View on GitHub</a>
       </div>
-      <p class="note">No account. No advertisements. Your details never leave your phone.</p>
+      <p class="note fade" style="animation-delay:.85s">No account. No advertisements. Your details never leave your phone.</p>
     </div>
 
-    <div class="reveal" aria-hidden="true">
+    <div class="stage" aria-hidden="true"><div class="rise">
       <div class="phone">
         <div class="screen">
           <div class="status"><span>9:41</span><span>●●● ▮</span></div>
@@ -250,8 +295,56 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
           <div class="pill"><i><svg><use href="#i-home"/></svg></i><i><svg><use href="#i-star"/></svg></i><i class="on"><svg><use href="#i-bolt"/></svg></i><i><svg><use href="#i-bookmark"/></svg></i><i><svg><use href="#i-gear"/></svg></i></div>
         </div>
       </div>
-    </div>
+    </div></div>
   </div>
+</main>
+
+<div class="wrap statement"><p data-scrub>Most of the best events are posted, filled and forgotten before you ever hear about them. <span class="sky">Eventually finds them first.</span></p></div>
+
+<section class="wrap story" id="story">
+  <div class="pin">
+    <div class="steps2">
+      <div class="st2" data-i="0"><div class="num">ONE</div><h3>It spots the event the moment it is posted.</h3><p>Limited places and early deadlines go straight to the Don't miss tab, with an alert on your phone.</p></div>
+      <div class="st2" data-i="1"><div class="num">TWO</div><h3>It checks whether you can actually go.</h3><p>Citizenship, year of study and university rules, quoted in the organiser's own words.</p></div>
+      <div class="st2" data-i="2"><div class="num">THREE</div><h3>One tap, and it is in your calendar.</h3><p>Mark it as going, and a reminder lands in your phone's calendar an hour before it starts.</p></div>
+    </div>
+    <div class="phone" aria-hidden="true"><div class="screen">
+      <div class="layer on" data-l="0">
+        <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="ph-h"><h3>Don't miss</h3><div class="round"><svg><use href="#i-sliders"/></svg></div></div>
+        <div class="alert"><svg><use href="#i-bell"/></svg><div><b>New: places are limited</b><span>Found 3 minutes ago on a hackathon's own site.</span></div></div>
+        <div class="ev"><div class="date"><div class="band">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Saturday · NUS School of Computing</div><div class="chips"><span class="chip" style="color:var(--comp)">Competition</span></div></div><div class="score">92</div></div>
+        <div class="ev"><div class="date"><div class="band soon">In 4 days</div><div class="d">20</div><div class="m">December</div></div><div><div class="t">Industry project programme: applications close</div><div class="meta">Sunday · Online</div><div class="chips"><span class="chip" style="color:var(--hire)">Hiring</span></div></div><div class="score">88</div></div>
+      </div>
+      <div class="layer" data-l="1">
+        <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="dh"><b>Scholarship information session</b></div>
+        <div class="attend" style="padding:4px">
+          <div class="row"><div class="s ok"><svg><use href="#i-check"/></svg></div><div><b>Citizenship</b><span class="st">You meet this requirement</span><q>…open to Singaporean students…</q></div></div>
+          <div class="row"><div class="s ok"><svg><use href="#i-check"/></svg></div><div><b>Year of study</b><span class="st">Years 1 to 3. You are in Year 1</span></div></div>
+          <div class="row"><div class="s maybe"><svg><use href="#i-help"/></svg></div><div><b>University</b><span class="st">Not stated</span></div></div>
+        </div>
+      </div>
+      <div class="layer" data-l="2">
+        <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="ph-h"><h3>Saved</h3><div class="round"><svg><use href="#i-cal"/></svg></div></div>
+        <div class="ev"><div class="date"><div class="band">In 31 days</div><div class="d">16</div><div class="m">January</div></div><div><div class="t">Hack&amp;Roll 2027</div><div class="meta">Going · Saturday 10:00</div><div class="chips"><span class="chip" style="color:var(--good)">Going</span></div></div></div>
+        <div class="ev"><div class="date"><div class="band">In 12 days</div><div class="d">28</div><div class="m">December</div></div><div><div class="t">Backend engineering meetup and hiring night</div><div class="meta">Saved · Monday 19:00</div></div></div>
+        <div class="toast"><svg><use href="#i-check"/></svg>Added to your calendar, with a reminder 1 hour before</div>
+      </div>
+      <div class="pill"><i><svg><use href="#i-home"/></svg></i><i><svg><use href="#i-star"/></svg></i><i class="on"><svg><use href="#i-bolt"/></svg></i><i><svg><use href="#i-bookmark"/></svg></i><i><svg><use href="#i-gear"/></svg></i></div>
+    </div></div>
+  </div>
+</section>
+
+<main class="wrap">
+  <section>
+    <div class="stats">
+      <div class="stat reveal"><b data-count="20">0</b><span>sources checked for you, from Luma to hackathon sites</span></div>
+      <div class="stat reveal"><b data-count="0" data-suffix=" servers">0</b><span>Your phone does all the work, so nothing about you leaves it</span></div>
+      <div class="stat reveal"><b data-count="15" data-suffix=" minutes">0</b><span>Fastest time between an event being posted and you hearing about it</span></div>
+    </div>
+  </section>
 
   <section id="features">
     <div class="kicker reveal"><svg><use href="#i-radar"/></svg>What it does</div>
@@ -323,6 +416,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
       <details class="reveal"><summary>What happens to my details?</summary><p>They stay on your phone, encrypted. Nothing is sent anywhere except the normal requests to event websites. You can edit or delete everything from the My data screen.</p></details>
       <details class="reveal"><summary>Is there an iPhone version?</summary><p>Not yet. Apple only allows apps through the App Store or TestFlight, which needs a paid developer account. It may come later.</p></details>
       <details class="reveal"><summary>Which universities does it support?</summary><p>Any university in Singapore. The deepest coverage today is for computing students at NTU and NUS, with more sources being added.</p></details>
+      <details class="reveal"><summary>Can I see how it works?</summary><p>Yes. All of the code is open on <a href="https://github.com/Soumil-bcs/Eventually" style="color:var(--sky)">GitHub</a>, so you can check exactly what the app does with your data.</p></details>
       <details class="reveal"><summary>Why does it only show career events?</summary><p>Because that is the point. Social events and leisure activities are everywhere already. Eventually is for the events that lead to internships, jobs and real skills.</p></details>
     </div>
   </section>
@@ -331,13 +425,31 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;
 <footer>
   <div class="wrap">
     <div class="brand"><img src="icon.svg" alt="" style="width:24px;height:24px">Eventually</div>
-    <div>Made by a Computer Science student at NTU, Singapore.</div>
+    <div>Made by <a href="https://github.com/Soumil-bcs">Soumil</a>, a Computer Science student at NTU. <a href="https://github.com/Soumil-bcs/Eventually">Source code on GitHub</a>.</div>
   </div>
 </footer>
 
 <script>
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
-document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(i%3)*70+'ms';io.observe(el)});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// headline: word by word
+document.querySelectorAll('[data-words]').forEach(h=>{let i=0;const walk=n=>{[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();c.textContent.split(/(\s+)/).forEach(t=>{if(!t)return;if(/^\s+$/.test(t)){f.append(t);return}const w=document.createElement('span');w.className='w';w.textContent=t;w.style.animationDelay=(0.12+i++*0.06)+'s';f.append(w)});c.replaceWith(f)}else walk(c)})};walk(h)});
+// statement: split into words for scroll highlight
+const scrub=document.querySelector('[data-scrub]');const words=[];
+if(scrub){const walk=(n,sky)=>{[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();c.textContent.split(/(\s+)/).forEach(t=>{if(!t)return;if(/^\s+$/.test(t)){f.append(t);return}const w=document.createElement('span');w.className='w'+(sky?' sky':'');w.textContent=t;words.push(w);f.append(w)});c.replaceWith(f)}else walk(c,sky||c.classList.contains('sky'))})};walk(scrub,false)}
+// reveal with column stagger
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);const c=e.target.querySelector('[data-count]');if(c)count(c)}}),{threshold:.15,rootMargin:'0px 0px -8% 0px'});
+document.querySelectorAll('.reveal').forEach(el=>{const sib=[...el.parentElement.children].filter(x=>x.classList.contains('reveal'));el.style.transitionDelay=(sib.indexOf(el)%3)*110+'ms';io.observe(el)});
+function count(el){const to=+el.dataset.count,suf=el.dataset.suffix||'';if(reduce||to===0){el.textContent=to+suf;return}const t0=performance.now();const step=t=>{const p=Math.min(1,(t-t0)/1400),e=1-Math.pow(1-p,4);el.textContent=Math.round(to*e)+suf;if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+// scroll-linked effects
+const hero=document.querySelector('.stage'),story=document.querySelector('.story'),steps=[...document.querySelectorAll('.st2')],layers=[...document.querySelectorAll('.layer')];
+let ticking=false;
+function frame(){ticking=false;const vh=innerHeight;
+  if(hero&&!reduce){const p=Math.min(1,Math.max(0,scrollY/(vh*.9)));hero.style.setProperty('--hp',p.toFixed(3))}
+  if(scrub){const r=scrub.getBoundingClientRect();const p=Math.min(1,Math.max(0,(vh*.85-r.top)/(r.height+vh*.35)));const n=Math.round(p*words.length);words.forEach((w,i)=>w.classList.toggle('lit',reduce||i<n))}
+  if(story&&innerWidth>900){const r=story.getBoundingClientRect();const p=Math.min(.999,Math.max(0,-r.top/(r.height-vh)));const k=Math.floor(p*3);
+    steps.forEach((s,i)=>s.classList.toggle('on',i===k));layers.forEach((l,i)=>{l.classList.toggle('on',i===k);l.classList.toggle('gone',i<k)})}
+}
+addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(frame)}},{passive:true});addEventListener('resize',frame);frame();
 fetch('version.txt').then(r=>r.ok?r.text():null).then(v=>{if(v&&v.trim())document.getElementById('ver').textContent='Version '+v.trim()+' · about 13 megabytes · Android 8 or newer'}).catch(()=>{});
 </script>
 </body>
