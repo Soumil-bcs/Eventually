@@ -575,16 +575,31 @@ fun MatchRing(score: Int, size: Dp = 46.dp) {
  * When the event happens. The countdown ("In 12 days") is the headline, in the coloured band at the
  * top, with the date under it, so it can't be mistaken for the day the event was found.
  */
+/**
+ * Date colour, from green (today) through teal to blue (a month or more away), picked in OKLCH so the
+ * steps look evenly spaced. White text stays readable on every step (contrast at least 4.5 to 1).
+ * The web app, the extension and the website use the same seven colours.
+ */
+private val NearSteps = listOf(0xFF1B7F4A, 0xFF008564, 0xFF00847B, 0xFF008294, 0xFF007EAD, 0xFF007BC6, 0xFF1876DB).map { Color(it) }
+
+fun nearColor(days: Long): Color = NearSteps[
+    when {
+        days <= 0 -> 0
+        days == 1L -> 1
+        days <= 3 -> 2
+        days <= 7 -> 3
+        days <= 14 -> 4
+        days <= 30 -> 5
+        else -> 6
+    }
+]
+
 @Composable
 fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val page = RoundedCornerShape(12.dp)
     val days = ms?.let { ChronoUnit.DAYS.between(LocalDate.now(SGT), Instant.ofEpochMilli(it).atZone(SGT).toLocalDate()) }
-    val band = when {
-        days == null -> c.onSurfaceVariant
-        days <= 1 -> goodColor()
-        else -> Accent
-    }
+    val band = if (days == null) c.onSurfaceVariant else nearColor(days)
     Column(
         modifier.width(62.dp).clip(page).background(c.surfaceContainerHighest).border(1.dp, band.copy(alpha = 0.6f), page),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -592,7 +607,7 @@ fun DateTile(ms: Long?, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth().background(band).padding(horizontal = 3.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
             Text(
                 if (ms == null) "DATE NOT SET" else untilLabel(ms).uppercase(),
-                color = if (LocalDark.current && band == goodColor()) Color.Black else Color.White,
+                color = Color.White,
                 fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
