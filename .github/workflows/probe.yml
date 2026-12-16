@@ -1,0 +1,32 @@
+name: Source probe
+
+# Checks event sources against the live sites without building the app.
+# Push to the probe-sources branch, or run it by hand with a list of source ids.
+on:
+  push:
+    branches: [probe-sources]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Source ids to check, separated by commas (empty means all)
+        required: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Check sources against live sites
+        env:
+          SKIP_ANDROID: "1"
+          PROBE_ONLY: ${{ github.event.inputs.only || vars.PROBE_ONLY || 'luma-sg,meetup,eventbrite,ntu-business,ntu-engineering,ntu-eee,ntu-mae,ntupreneur,nus-cde,smu-business,smu-all,astar-i2r,astar-simtech,ies-sg,ieee-sg,tg-cfasg,watchlist,ntu,nus' }}
+          PROBE_DIAG_URLS: https://cde.nus.edu.sg/event_department/college-of-design-and-engineering/,https://events.vtools.ieee.org/events/search?country=SG,https://www.a-star.edu.sg/i2r/events-all/2027,https://www.a-star.edu.sg/simtech/news-events/events/upcoming-events,https://www.trumba.com/calendars/smu_lkcsb.ics,https://www.ntu.edu.sg/business/news-events/events,https://www.ntu.edu.sg/mae/news-events/events
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon -q :core:probe

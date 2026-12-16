@@ -30,6 +30,7 @@ private fun diagnose(url: String) {
 }
 
 fun main() {
+    System.getenv("PROBE_DIAG_URLS")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.forEach(::diagnose)
     if (System.getenv("PROBE_DIAG") != null) {
         listOf(
             "https://www.ntu.edu.sg/innovates/news-events/events", "https://computing.smu.edu.sg/events",
@@ -47,9 +48,12 @@ fun main() {
         }
     }
     val engine = RadarEngine(OkHttpFetcher(), threads = 8, log = { println("[engine] $it") })
-    val r = engine.run(EngineState(), DefaultSources.all, force = true)
+    // PROBE_ONLY=id1,id2 checks just those sources (quick runs when adding new ones).
+    val only = System.getenv("PROBE_ONLY")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+    val sources = if (only.isNullOrEmpty()) DefaultSources.all else DefaultSources.all.filter { it.id in only }
+    val r = engine.run(EngineState(), sources, force = true)
     println("\n===== SOURCE REPORT =====")
-    for (s in DefaultSources.all) {
+    for (s in sources) {
         val st = r.state.statuses[s.id]
         val mine = r.state.events.values.filter { e -> e.sources.any { it.sourceId == s.id } }
         println("${if (st?.lastError == null && mine.isNotEmpty()) "OK  " else "FAIL"} ${s.id.padEnd(22)} events=${mine.size.toString().padEnd(4)} error=${st?.lastError ?: "-"}")
@@ -73,5 +77,14 @@ fun main() {
     total.filter { Regex("forest|garden|hike|hack.?(&|n|and).?roll|mud", RegexOption.IGNORE_CASE).containsMatchIn(it.title) }.forEach { e ->
         val m = Personal.match(e, cs)
         println("  [${m.score}] ${e.title.take(60)} · base ${e.score} · ${e.gains.joinToString { it.type.name }} · topics ${e.topics} · ${m.reasons.joinToString("; ")} · dontMiss=${DontMiss.reason(e)}")
+    }
+
+    // Business and engineering students, to check the new sectors rank sensibly.
+    for ((label, course) in listOf("BUSINESS" to "Business", "ENGINEERING" to "Mechanical Engineering", "ROBOTICS" to "Electrical and Electronic Engineering")) {
+        val p = cs.copy(course = course)
+        println("\n===== $label STUDENT: TOP 15 =====")
+        total.map { it to Personal.match(it, p) }.sortedByDescending { it.second.score }.take(15).forEach { (e, m) ->
+            println("  [${m.score}] ${e.title.take(60)} · base ${e.score} · topics ${e.topics.joinToString()} · ${e.sources.joinToString { s -> s.sourceId }}")
+        }
     }
 }
