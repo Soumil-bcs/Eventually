@@ -88,6 +88,8 @@ data class UserState(
     val swipeHintSeen: Boolean = false,
     /** Instant alert when an important, limited-place event appears (Don't miss). */
     val dontMissAlerts: Boolean = true,
+    /** "Ignore all" on Don't miss: events found before this time are cleared from that tab. */
+    val dontMissIgnoredMs: Long = 0,
     val checkMode: CheckMode = CheckMode.BALANCED,
     /** Put events marked Going into the phone's calendar automatically. */
     val autoCalendar: Boolean = false,

@@ -1,5 +1,6 @@
 package sg.eventradar.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -324,9 +325,27 @@ fun ForYouScreen(events: List<Event>, f: FeedCtx, onEditPrefs: () -> Unit) {
 fun DontMissScreen(events: List<Event>, f: FeedCtx) {
     val now = System.currentTimeMillis()
     val list = remember(events, f.user, f.profile, f.matches, f.dontMiss) {
-        events.filter { it.id in f.dontMiss && !isOver(it, now) && Repo.wanted(it, f.user, f.profile) }
+        events.filter { it.id in f.dontMiss && it.firstSeenMs > f.user.dontMissIgnoredMs && !isOver(it, now) && Repo.wanted(it, f.user, f.profile) }
             .sortedWith(compareByDescending<Event> { it.firstSeenMs }.thenByDescending { f.match(it) })
     }
+    var confirmIgnore by remember { mutableStateOf(false) }
+    // What "Ignore all" changed, so it can be undone: (previous cut-off time, alerts were on).
+    var undo by remember { mutableStateOf<Pair<Long, Boolean>?>(null) }
+    if (confirmIgnore) AlertDialog(
+        onDismissRequest = { confirmIgnore = false },
+        icon = { Icon(Icons.Filled.NotificationsOff, null, tint = Accent) },
+        title = { Text("Ignore all Don't miss events?") },
+        text = { Text("This clears the ${if (list.size == 1) "event" else "${list.size} events"} on this page and turns off apply-early alerts. The events stay in Discover, and new ones still appear here without a notification. You can turn the alerts back on at any time.") },
+        confirmButton = {
+            TextButton(onClick = {
+                undo = f.user.dontMissIgnoredMs to f.user.dontMissAlerts
+                Repo.updateUser { it.copy(dontMissIgnoredMs = System.currentTimeMillis(), dontMissAlerts = false) }
+                confirmIgnore = false
+            }) { Text("Ignore all", color = Accent, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = { TextButton(onClick = { confirmIgnore = false }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    )
     val groups = list.groupBy { e ->
         val age = (now - e.firstSeenMs) / DAY
         when { age < 1 -> "Found today"; age < 7 -> "Found this week"; else -> "Found earlier and still open" }
@@ -334,11 +353,42 @@ fun DontMissScreen(events: List<Event>, f: FeedCtx) {
     BelowStatusBar {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BottomSpace)) {
             item {
-                TopBar("Don't miss", if (list.size == 1) "1 event to apply for early" else "${list.size} events to apply for early")
+                TopBar("Don't miss", if (list.size == 1) "1 event to apply for early" else "${list.size} events to apply for early") {
+                    if (list.isNotEmpty() || f.user.dontMissAlerts) IgnoreAllButton { confirmIgnore = true }
+                }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Bolt, null, tint = Accent, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Hint("Limited places, deadlines and competitions, newest first")
+                }
+                AnimatedVisibility(undo != null) {
+                    MCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBubble(Icons.Filled.NotificationsOff, MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Ignored", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Hint("The list is cleared and apply-early alerts are off. The events are still in Discover.")
+                            }
+                            TextButton(onClick = {
+                                undo?.let { (ms, alerts) -> Repo.updateUser { it.copy(dontMissIgnoredMs = ms, dontMissAlerts = alerts) } }
+                                undo = null
+                            }) { Text("Undo", color = Accent, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                }
+                if (!f.user.dontMissAlerts && undo == null) {
+                    MCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), padding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconBubble(Icons.Filled.NotificationsOff, MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Apply-early alerts are off", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                Hint("New events still appear here. You won't get a notification for them.")
+                            }
+                            TextButton(onClick = { Repo.updateUser { it.copy(dontMissAlerts = true) } }) { Text("Turn on", color = Accent, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
                 }
             }
             if (list.isEmpty()) item {
@@ -351,6 +401,22 @@ fun DontMissScreen(events: List<Event>, f: FeedCtx) {
                 }
             }
         }
+    }
+}
+
+/** Pill button in the Don't miss top bar. */
+@Composable
+private fun IgnoreAllButton(onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    val press = rememberPress(squeeze = 0.94f, onClick = onClick)
+    Row(
+        Modifier.then(press.scale).clip(RoundedCornerShape(50)).border(1.dp, c.outline, RoundedCornerShape(50)).then(press.click)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.NotificationsOff, null, tint = c.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Ignore all", color = c.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }
 

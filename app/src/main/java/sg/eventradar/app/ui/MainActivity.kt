@@ -36,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.haze
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.platform.LocalContext
@@ -137,8 +139,11 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
         if (System.currentTimeMillis() - engine.lastRunMs > 10 * 60_000L) scope.launch { runCatching { Repo.refresh(ctx) } }
     }
 
+    // Set when the setup has just finished, so the app fades in gently instead of snapping into view.
+    var fromSetup by rememberSaveable { mutableStateOf(false) }
     if (!user.onboarded) {
         Onboarding(profile, user) {
+            fromSetup = true
             Repo.updateUser { it.copy(onboarded = true) }
             tab = "discover"
             scope.launch { runCatching { Repo.refresh(ctx) } }
@@ -167,10 +172,20 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     // Badge: Don't miss events found in the last 3 days that haven't been opened yet.
     val dontMissNew = remember(engine, user.opened, user.hidden, dontMiss) {
         val now = System.currentTimeMillis()
-        events.count { it.id in dontMiss && now - it.firstSeenMs < 3 * 86_400_000L && it.id !in user.opened && Repo.wanted(it, user, profile) }
+        events.count { it.id in dontMiss && it.firstSeenMs > user.dontMissIgnoredMs && now - it.firstSeenMs < 3 * 86_400_000L && it.id !in user.opened && Repo.wanted(it, user, profile) }
+    }
+    val enter = remember { androidx.compose.animation.core.Animatable(if (fromSetup) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+        fromSetup = false
     }
     CompositionLocalProvider(LocalHaze provides haze) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        alpha = enter.value
+        val s = 0.96f + 0.04f * enter.value
+        scaleX = s; scaleY = s
+        translationY = (1f - enter.value) * 32.dp.toPx()
+    }) {
         // Pages fade and settle into place instead of snapping; the bar below blurs whatever scrolls under it.
         androidx.compose.animation.AnimatedContent(
             targetState = tab,
