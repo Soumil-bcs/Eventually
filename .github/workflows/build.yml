@@ -3,7 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['site/**', 'extension/**', '.github/workflows/site.yml', '.github/workflows/feed.yml', '.github/workflows/probe.yml', 'core/src/main/kotlin/sg/eventradar/core/Feed.kt', 'core/src/test/**', 'core/build.gradle.kts', 'README.md']
+    paths-ignore: ['site/**', 'extension/**', '.github/workflows/site.yml', '.github/workflows/feed.yml', '.github/workflows/probe.yml', 'core/src/main/kotlin/sg/eventradar/core/Feed.kt', 'core/src/test/**', 'core/build.gradle.kts', 'README.md', '.gitignore']
   workflow_dispatch:
 
 permissions:
