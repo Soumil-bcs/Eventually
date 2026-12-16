@@ -164,6 +164,14 @@ private fun SettingsHome(onPage: (SettingsPage?) -> Unit, engine: EngineState, u
             RowDivider()
             SettingRow(Icons.AutoMirrored.Filled.HelpOutline, "Help", "What the numbers and tags mean", onClick = { onPage(SettingsPage.HELP) })
         }
+        SectionHeader(Icons.Filled.Info, "About")
+        Group {
+            SettingRow(Icons.Filled.Person, "Made by Soumil", "github.com/Soumil-bcs", onClick = { openUrl(ctx, "https://github.com/Soumil-bcs") })
+            RowDivider()
+            SettingRow(Icons.Filled.Code, "Source code", "See how Eventually works on GitHub", onClick = { openUrl(ctx, "https://github.com/Soumil-bcs/Eventually") })
+            RowDivider()
+            SettingRow(Icons.Filled.Language, "Website", "eventually-7iq.pages.dev", onClick = { openUrl(ctx, "https://eventually-7iq.pages.dev") })
+        }
         Hint("Eventually ${BuildConfig.VERSION_NAME}. It reads public listings and sends you to each event's own page to register.",
             Modifier.padding(horizontal = 24.dp, vertical = 18.dp))
         Spacer(Modifier.height(BottomSpace))
