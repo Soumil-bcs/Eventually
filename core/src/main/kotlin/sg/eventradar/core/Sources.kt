@@ -33,18 +33,24 @@ object DefaultSources {
         ),
         SourceConfig("ntu", "NTU Computing (CCDS) events", SourceKind.HTML_LISTING, "https://www.ntu.edu.sg/computing/news-events/events", linkPattern = """ntu\.edu\.sg/computing/news-events/events/detail/20\d\d/\d\d/\d\d/.+""", everyMinutes = 180, note = "Talks, seminars and the CCDS Research Fest."),
         SourceConfig("ntu-innovates", "NTU Innovation & Entrepreneurship", SourceKind.HTML_LISTING, "https://www.ntu.edu.sg/innovates/news-events/events", linkPattern = """ntu\.edu\.sg/innovates/news-events/events/detail/.+""", everyMinutes = 360, note = "Startup and venture events."),
-        SourceConfig("nus", "NUS Computing events", SourceKind.ICS, "https://events.comp.nus.edu.sg/calfeed/calendar-master.ics", everyMinutes = 180, note = "NUS School of Computing calendar: talks, career events and workshops."),
-        SourceConfig("smu", "SMU Computing events", SourceKind.HTML_LISTING, "https://sis.smu.edu.sg/events", linkPattern = """(sis|computing)\.smu\.edu\.sg/events/[^?#]+""", everyMinutes = 180),
+        // The NUS calendar feed (calfeed .ics) stopped updating in May 2025, so the upcoming list the calendar page loads is read instead.
+        SourceConfig("nus", "NUS Computing events", SourceKind.HTML_LISTING, "https://events.comp.nus.edu.sg/getdata.php?refresh=1", linkPattern = """events\.comp\.nus\.edu\.sg/view/\d+""", everyMinutes = 180, note = "NUS School of Computing calendar: talks, career events and workshops."),
+        // sis.smu.edu.sg sits behind a bot wall (Incapsula) even from home networks; the school moved its events to computing.smu.edu.sg.
+        SourceConfig("smu", "SMU Computing events", SourceKind.HTML_LISTING, "https://computing.smu.edu.sg/events", linkPattern = """computing\.smu\.edu\.sg/events/[^?#]+""", everyMinutes = 180),
         // Business, engineering, robotics and other tech fields.
         SourceConfig("ntu-engineering", "NTU College of Engineering events", SourceKind.HTML_LISTING, "https://www.ntu.edu.sg/engineering/coe-events", linkPattern = """ntu\.edu\.sg/engineering/coe-events/detail/20\d\d/.+""", everyMinutes = 360),
         SourceConfig("ntu-mae", "NTU Mechanical and Aerospace Engineering events", SourceKind.HTML_LISTING, "https://www.ntu.edu.sg/mae/news-events/events", linkPattern = """ntu\.edu\.sg/mae/news-events/events/detail/20\d\d/.+""", note = "Robotics, manufacturing and aerospace seminars.", everyMinutes = 360),
         SourceConfig("tg-cfasg", "Telegram: CFA Society Singapore", SourceKind.TELEGRAM, "https://t.me/s/cfasocietysingapore", everyMinutes = 360, note = "Finance and investment events."),
         SourceConfig("sginnovate", "SGInnovate", SourceKind.HTML_LISTING, "https://www.sginnovate.com/events", linkPattern = """sginnovate\.com/event/[^?#/]+""", everyMinutes = 180, note = "Deep tech and AI talks."),
-        SourceConfig("govtech-stack", "GovTech STACK meetups", SourceKind.HTML_LISTING, "https://www.developer.tech.gov.sg/communities/events/stack-meetups/", note = "This site blocks some networks, so it may stay empty.", linkPattern = """(meetup\.com|luma\.com|lu\.ma|eventbrite\.sg)/.+""", everyMinutes = 360),
+        SourceConfig("govtech-stack", "GovTech STACK meetups", SourceKind.HTML_LISTING, "https://www.developer.tech.gov.sg/communities/events/stack-meetups/", note = "This site blocks cloud servers, so only the phone app can read it.", linkPattern = """developer\.tech\.gov\.sg/communities/events/(stack-meetups|conferences)/[a-z0-9-]+/?$|(meetup\.com|luma\.com|lu\.ma|eventbrite\.sg)/.+""", everyMinutes = 360),
         SourceConfig("govtech-events", "GovTech events", SourceKind.HTML_LISTING, "https://www.tech.gov.sg/events/", linkPattern = """tech\.gov\.sg/events/[^?#]+""", everyMinutes = 360),
         SourceConfig("devevents-meetups", "dev.events: Singapore meetups", SourceKind.HTML_LISTING, "https://dev.events/meetups/AS/SG/Singapore/tech", linkPattern = """dev\.events/meetups/[^?#]+-[a-z0-9]{6,}$""", everyMinutes = 180),
         SourceConfig("devevents-conf", "dev.events: Singapore conferences", SourceKind.HTML_LISTING, "https://dev.events/AS/SG/tech", linkPattern = """dev\.events/conferences/[^?#]+""", everyMinutes = 360),
-        SourceConfig("gdg-sg", "Google Developer Groups Singapore", SourceKind.BEVY, "https://gdg.community.dev/api/event_slim/for_chapter/495/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date", everyMinutes = 360, note = "DevFest, Build with AI and monthly GDG meetups."),
+        SourceConfig(
+            "gdg-sg", "Google Developer Groups Singapore", SourceKind.BEVY, "https://gdg.community.dev/api/event_slim/for_chapter/495/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date",
+            // GDG Cloud Singapore and the GDG on Campus chapters at NUS, NTU, SUTD, SMU, SIT and Nanyang Polytechnic.
+            queries = listOf(526, 2858, 2885, 2881, 2872, 2861, 2864).map { "https://gdg.community.dev/api/event_slim/for_chapter/$it/?page_size=30&status=Live&include_cohosted_events=true&visible_on_parent_chapter_only=true&order=start_date" },
+            everyMinutes = 360, note = "DevFest, Build with AI, monthly GDG meetups and the university GDG chapters."),
         SourceConfig(
             "watchlist", "Official sites of student hackathons & competitions", SourceKind.WATCH_PAGES, everyMinutes = 360,
             queries = listOf(
