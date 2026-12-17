@@ -1,40 +1,68 @@
-# Event Radar
+<p align="center">
+  <img src="site/icon.svg" width="96" alt="Eventually icon">
+</p>
 
-An Android app that finds **career-building events in Singapore**, such as career fairs, hackathons, workshops, industry talks, mentoring and networking. It tells you the moment one first appears anywhere.
+<h1 align="center">Eventually</h1>
 
-- **Discover:** every upcoming event, grouped by day. Each event has a colour-coded career-value badge and a 0–100 career match score. You can filter by time, by kind of gain and by free events, or show only new events.
-- **Event page:** the full description, time, venue with a map link, cost, registration status, deadline, spots left and hosts. It also explains why the event is worth going to, gives a preparation checklist you can tick off, lists every site the event was found on with when it was first spotted, and has a notes box.
-- **Saved:** events you marked Interested or Going. You get a reminder the day before, with what to prepare.
-- **Places:** the venues where career events are happening, such as Lorong AI, BLOCK71, NTU, NUS and SGInnovate, with their upcoming events.
-- **Sources:** shows the health of each source, lets you turn sources on or off, and holds the alert settings.
+<p align="center"><b>Career events in Singapore, the moment they appear.</b><br>
+Hackathons, career fairs, workshops, industry talks and networking nights, picked for your course and year.</p>
 
-## How it works
+<p align="center">
+  <a href="https://eventually-7iq.pages.dev"><b>Get Eventually at eventually-7iq.pages.dev</b></a>
+</p>
 
-Everything runs **on the phone**, with no server, no account and no paid API. Every 15 minutes, a background job (WorkManager) checks the sources that are due. It merges duplicates across sites, scores each event with transparent keyword rules (`core/CareerScorer.kt`), and sends a notification for anything new that scores above your alert threshold.
+---
 
-| Source | How it's read |
+## Get the app
+
+Everything you need is on the **[Eventually website](https://eventually-7iq.pages.dev)**:
+
+| You have | Use |
 |---|---|
-| Luma, all Singapore events plus 16 targeted searches | Luma's public JSON API |
-| Luma organisers | Every organiser of a career-relevant Singapore event is followed automatically, so their next event is caught as soon as it's posted, even before it shows up in Luma's Discover listings |
-| Lorong AI, Claude SG, AI Bot Builders SG | Luma calendars |
-| Meetup Singapore (11 searches) | Page data (Apollo cache) |
-| Eventbrite Singapore (9 category and keyword pages) | Page data and schema.org JSON-LD |
-| NTU, NUS, SMU, SGInnovate, GovTech, dev.events, GDG Singapore, Peatix | schema.org JSON-LD on listing and event pages, with a text fallback |
+| An Android phone | **[Download the app](https://eventually-7iq.pages.dev/#install)**. It takes about two minutes, and the website walks you through it. |
+| An iPhone, iPad or any computer | **[Open the web app](https://eventually-7iq.pages.dev/app/)** in your browser. On iPhone, add it to your home screen. |
+| Chrome, Edge or Firefox on a computer | **[Install the browser extension](https://eventually-7iq.pages.dev/#extension)** for desktop alerts. |
 
-## Project layout
+It's free, with no account, no advertisements and no subscription. Once the Android app is installed, it updates itself: an "Update available" card appears when a new version is ready.
 
-- `core/` is pure Kotlin: the models, the parsers for each source, the scorer, the de-duplication logic and the engine. Run its unit tests with `SKIP_ANDROID=1 ./gradlew :core:test`.
+## What it does
+
+- **Finds events everywhere at once.** Luma, Meetup, Eventbrite, university event pages (NTU, NUS, SMU), SGInnovate, GovTech, Google Developer Groups, dev.events and student Telegram channels.
+- **Tells you the moment something appears.** A "Don't miss" alert goes out for hackathons and events with limited places, so you can apply before they fill up.
+- **Shows only events that help your career.** Leisure events, paid surveys, and events that are full or closed are left out.
+- **Picks events for you.** Each event gets a match score based on your course, year, interests and free time, and is checked against entry rules such as "Year 2 and above" or "Singapore Citizens only".
+- **Keeps your details private.** Everything stays encrypted on your phone (or in your browser for the web app), and you can edit or delete it at any time.
+- **Goes easy on your battery.** Checks pause overnight and slow down in battery saver.
+
+More screenshots, answers to common questions and the install guide are all on the **[website](https://eventually-7iq.pages.dev)**.
+
+---
+
+## For developers
+
+This repository holds the source code for the app, the website, the web app and the extension. If you just want to use Eventually, go to the [website](https://eventually-7iq.pages.dev) instead.
+
+<details>
+<summary>How it works and how the project is laid out</summary>
+
+### How it works
+
+The Android app does all the work **on the phone**: there is no server, no account and no paid API. A background job checks the sources that are due, merges duplicates across sites, scores each event with transparent keyword rules (`core/CareerScorer.kt`), and sends a notification for anything new that matches your settings.
+
+The web app and the extension can't fetch these sites from a browser, so a GitHub Actions job (`.github/workflows/feed.yml`) runs the same engine every 30 minutes and publishes the results as `events.json` on the `feed` branch.
+
+### Project layout
+
+- `core/` is pure Kotlin: the models, the parsers for each source, the scorer, de-duplication and the engine. Run its tests with `SKIP_ANDROID=1 ./gradlew :core:test`.
 - `app/` is the Android app (Jetpack Compose).
-- `.github/workflows/build.yml` runs the tests, builds a signed APK and publishes it as a GitHub release on every push to `main`.
+- `site/` is the website, and `site/app/` is the web app. Both deploy to Cloudflare Pages.
+- `extension/` is the browser extension, packaged from the web app's files.
+- `.github/workflows/build.yml` tests, builds a signed app file, publishes a release with a list of changes, and updates the website.
 
-## Install / update on your phone
+### Signing
 
-1. Open https://eventually-7iq.pages.dev on your phone (or the latest GitHub release) and download the app file.
-2. Open the file and allow your browser or file manager to "install unknown apps".
-3. Open Eventually and allow notifications and background running. On Samsung, also check Settings › Battery › Background usage limits, and make sure Eventually isn't listed under "Sleeping apps".
+The release signing key is not in this repository. Builds read it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` Actions secrets, so every release installs over the last one. Versions built before 16 December 2026 used an older key: anyone still on one of those needs to uninstall it once before installing a new version.
 
-New versions install over the old one and keep your saved events. Versions built before 16 December 2026 used an older signing key: uninstall that one first, then restore your backup.
+</details>
 
-## Signing
-
-The release signing key is not in this repo. CI reads it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` Actions secrets, so every release installs over the last one. Builds without those secrets are unsigned.
+<p align="center">Made by <a href="https://github.com/Soumil-bcs">Soumil</a>, a Computer Science student at NTU.</p>
