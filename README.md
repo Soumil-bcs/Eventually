@@ -1,68 +1,72 @@
 <p align="center">
-  <img src="site/icon.svg" width="96" alt="Eventually icon">
+  <img src="site/icon.svg" width="88" alt="Eventually icon">
 </p>
 
 <h1 align="center">Eventually</h1>
 
-<p align="center"><b>Career events in Singapore, the moment they appear.</b><br>
-Hackathons, career fairs, workshops, industry talks and networking nights, picked for your course and year.</p>
+<p align="center"><b>Career events in Singapore, the moment they appear.</b></p>
 
-<p align="center">
-  <a href="https://eventually-7iq.pages.dev"><b>Get Eventually at eventually-7iq.pages.dev</b></a>
-</p>
+> **Looking for the app?** Everything for users is on the website, **[eventually-7iq.pages.dev](https://eventually-7iq.pages.dev)**: the Android download, the web app for iPhone and computers, the browser extension, and help.
+>
+> This README covers the **code**: how Eventually works, how the project is organised, and how to build it.
 
----
+## How it works
 
-## Get the app
+Eventually reads public event listings from about 20 websites, merges duplicates, scores each event for how much it helps a student's career, and checks it against the user's course, year and free time.
 
-Everything you need is on the **[Eventually website](https://eventually-7iq.pages.dev)**:
+- **No server, no paid services, no AI at runtime.** Scoring and matching are plain, explainable rules, and every result says why.
+- **The Android app does everything on the phone.** It fetches, scores and alerts in the background, so there is no server to run, and phones aren't blocked by sites the way cloud servers sometimes are.
+- **The web app and extension** can't read these sites from a browser. Instead, a GitHub Actions job runs the same engine every 30 minutes and publishes a public `events.json`. Personal matching then runs in the browser (`site/app/match.js`), so profiles never leave the device.
 
-| You have | Use |
+```
+Event websites ──▶ core/ engine ──┬──▶ app/  Android app (runs the engine on the phone)
+                                  └──▶ feed.yml ──▶ events.json ──▶ site/app/ web app + extension/
+```
+
+**One background check, step by step**
+
+1. **Schedule:** WorkManager runs a check every 15, 30 or 120 minutes, depending on the user's setting. It pauses overnight and runs at most every 5 hours in battery saver (`Pacing.kt`).
+2. **Fetch:** only the sources that are due are fetched, in parallel. One failing source never stops the others (`RadarEngine.kt`).
+3. **Parse:** each site type has its own parser (`core/parse/`): Luma's JSON, Meetup's and Eventbrite's page data, schema.org JSON-LD for university pages, Telegram channel previews and the Google Developer Groups API.
+4. **Merge:** an event found on several sites becomes one event. A duplicate is the same day with titles that overlap by 70% or more.
+5. **Score:** each event gets a 0 to 100 career score from keyword rules (`CareerScorer.kt`). Leisure events are pushed down, and events with no work or industry link are never shown.
+6. **Match:** the score is adjusted for the user, such as +18 for a core topic of their degree or −20 for a time they're usually busy. Entry rules like "Year 2 and above" are checked too (`Personal.kt`, `Eligibility.kt`).
+7. **Alert:** new matches are sent as a daily summary or straight away. Hackathons and limited-place events ("Don't miss") always go out straight away (`DontMiss.kt`). Full or closed events are dropped (`Availability.kt`).
+
+**Privacy:** the user's details are encrypted on the phone with AES-GCM, using a key held in the Android Keystore. Optional backups use a password-derived key (PBKDF2). The web app keeps its profile in the browser's local storage.
+
+## Project layout
+
+| Folder | What's in it |
 |---|---|
-| An Android phone | **[Download the app](https://eventually-7iq.pages.dev/#install)**. It takes about two minutes, and the website walks you through it. |
-| An iPhone, iPad or any computer | **[Open the web app](https://eventually-7iq.pages.dev/app/)** in your browser. On iPhone, add it to your home screen. |
-| Chrome, Edge or Firefox on a computer | **[Install the browser extension](https://eventually-7iq.pages.dev/#extension)** for desktop alerts. |
+| `core/` | The engine in pure Kotlin (no Android): sources, parsers, scoring, matching, the feed builder and tests |
+| `app/` | The Android app (Jetpack Compose): screens, encrypted storage, background work, in-app updates |
+| `site/` | The website, with the web app in `site/app/` (plain HTML, CSS and JavaScript) |
+| `extension/` | The browser extension (Manifest V3), packaged from the web app's files |
+| `.github/workflows/` | Build and release, website deploy, the 30-minute feed, and source checks |
 
-It's free, with no account, no advertisements and no subscription. Once the Android app is installed, it updates itself: an "Update available" card appears when a new version is ready.
+Sources are listed in `core/Sources.kt`. To add one, add a `SourceConfig` there (usually `HTML_LISTING` with a `linkPattern` that matches the site's event pages), then check it with the probe command below.
 
-## What it does
+## Building and testing
 
-- **Finds events everywhere at once.** Luma, Meetup, Eventbrite, university event pages (NTU, NUS, SMU), SGInnovate, GovTech, Google Developer Groups, dev.events and student Telegram channels.
-- **Tells you the moment something appears.** A "Don't miss" alert goes out for hackathons and events with limited places, so you can apply before they fill up.
-- **Shows only events that help your career.** Leisure events, paid surveys, and events that are full or closed are left out.
-- **Picks events for you.** Each event gets a match score based on your course, year, interests and free time, and is checked against entry rules such as "Year 2 and above" or "Singapore Citizens only".
-- **Keeps your details private.** Everything stays encrypted on your phone (or in your browser for the web app), and you can edit or delete it at any time.
-- **Goes easy on your battery.** Checks pause overnight and slow down in battery saver.
+You need JDK 17. The Android app also needs the Android SDK (compile SDK 35, minimum Android 8).
 
-More screenshots, answers to common questions and the install guide are all on the **[website](https://eventually-7iq.pages.dev)**.
+```bash
+SKIP_ANDROID=1 ./gradlew :core:test                          # engine tests, no Android SDK needed
+PROBE_ONLY=nus SKIP_ANDROID=1 ./gradlew :core:probe          # check a source against the live site
+./gradlew :app:assembleDebug                                 # Android debug build
+```
+
+The web app has no build step: serve `site/` with any static server and open `/app/`.
+
+## Releases
+
+Each push of app code to `main` runs `build.yml`. It tests the engine, builds a signed app file, publishes a GitHub release listing what changed, and redeploys the website with the new file. The app checks for new releases and updates itself from inside the app.
+
+The signing key isn't in this repository. CI reads it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` secrets.
+
+**Built with:** Kotlin, Jetpack Compose, WorkManager, OkHttp, Jsoup, kotlinx.serialization, plain JavaScript, GitHub Actions and Cloudflare Pages.
 
 ---
 
-## For developers
-
-This repository holds the source code for the app, the website, the web app and the extension. If you just want to use Eventually, go to the [website](https://eventually-7iq.pages.dev) instead.
-
-<details>
-<summary>How it works and how the project is laid out</summary>
-
-### How it works
-
-The Android app does all the work **on the phone**: there is no server, no account and no paid API. A background job checks the sources that are due, merges duplicates across sites, scores each event with transparent keyword rules (`core/CareerScorer.kt`), and sends a notification for anything new that matches your settings.
-
-The web app and the extension can't fetch these sites from a browser, so a GitHub Actions job (`.github/workflows/feed.yml`) runs the same engine every 30 minutes and publishes the results as `events.json` on the `feed` branch.
-
-### Project layout
-
-- `core/` is pure Kotlin: the models, the parsers for each source, the scorer, de-duplication and the engine. Run its tests with `SKIP_ANDROID=1 ./gradlew :core:test`.
-- `app/` is the Android app (Jetpack Compose).
-- `site/` is the website, and `site/app/` is the web app. Both deploy to Cloudflare Pages.
-- `extension/` is the browser extension, packaged from the web app's files.
-- `.github/workflows/build.yml` tests, builds a signed app file, publishes a release with a list of changes, and updates the website.
-
-### Signing
-
-The release signing key is not in this repository. Builds read it from the `SIGNING_KEY_BASE64` and `SIGNING_PASSWORD` Actions secrets, so every release installs over the last one. Versions built before 16 December 2026 used an older key: anyone still on one of those needs to uninstall it once before installing a new version.
-
-</details>
-
-<p align="center">Made by <a href="https://github.com/Soumil-bcs">Soumil</a>, a Computer Science student at NTU.</p>
+<p align="center">Made by <a href="https://github.com/Soumil-bcs">Soumil</a>, a Computer Science student at NTU · <a href="https://eventually-7iq.pages.dev">eventually-7iq.pages.dev</a></p>
