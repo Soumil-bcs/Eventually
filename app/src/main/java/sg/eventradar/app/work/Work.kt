@@ -35,6 +35,14 @@ import java.util.concurrent.TimeUnit
 
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
+        // Scheduled checks rest overnight and slow to once every 5 hours in battery saver.
+        // Checks the user asks for (the refresh buttons) always run.
+        if (inputData.getBoolean("periodic", false)) {
+            Repo.backgroundSkipReason(applicationContext)?.let { why ->
+                android.util.Log.i("EventRadar", "Background check skipped: $why")
+                return Result.success()
+            }
+        }
         return try {
             Repo.refresh(applicationContext, force = inputData.getBoolean("force", false))
             // Also look for a newer version of the app, and say so once per version.
@@ -62,6 +70,7 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             val req = PeriodicWorkRequestBuilder<RefreshWorker>(mode.minutes, TimeUnit.MINUTES, (mode.minutes / 3).coerceAtLeast(5), TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES)
+                .setInputData(androidx.work.workDataOf("periodic" to true))
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("radar", ExistingPeriodicWorkPolicy.UPDATE, req)
         }

@@ -329,8 +329,33 @@ private fun NotificationsPage(user: UserState) {
             })
         }
     }
-    Hint("Checks also slow down by themselves on mobile data and in battery saver, and pause when the battery is low. Opening the app always checks straight away.",
-        Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    Group(Modifier.padding(top = 10.dp)) {
+        ToggleRow(Icons.Filled.Bedtime, "Pause overnight",
+            "No checks from ${sg.eventradar.core.Pacing.hourText(user.quietStart)} to ${sg.eventradar.core.Pacing.hourText(user.quietEnd)}. Anything posted overnight is found at ${sg.eventradar.core.Pacing.hourText(user.quietEnd)}.",
+            user.nightPause) { on -> Repo.updateUser { it.copy(nightPause = on) } }
+        if (user.nightPause) {
+            Label("Pause from", Modifier.padding(start = 20.dp, top = 4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                listOf(22, 23, 0, 1, 2).forEach { h -> Chip(sg.eventradar.core.Pacing.hourText(h), user.quietStart == h) { Repo.updateUser { it.copy(quietStart = h) } } }
+            }
+            Label("Until", Modifier.padding(start = 20.dp, top = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+                listOf(5, 6, 7, 8, 9).forEach { h -> Chip(sg.eventradar.core.Pacing.hourText(h), user.quietEnd == h) { Repo.updateUser { it.copy(quietEnd = h) } } }
+            }
+        }
+    }
+    MCard(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(Icons.Filled.BatterySaver, if (Repo.batterySaverOn(ctx)) warnColor() else Accent)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (Repo.batterySaverOn(ctx)) "Battery saver is on" else "In battery saver", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Hint("Eventually checks only once every 5 hours while your phone's battery saver is on, whichever option you pick above.")
+            }
+        }
+    }
+    Hint("Checks also use fewer page reads on mobile data, and pause when the battery is low. The refresh button always checks straight away.",
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     if (!Perms.background(ctx)) {
         MCard(Modifier.padding(horizontal = 16.dp)) {
             Text("Samsung may pause Eventually", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)

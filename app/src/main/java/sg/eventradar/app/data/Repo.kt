@@ -91,6 +91,10 @@ data class UserState(
     /** "Ignore all" on Don't miss: events found before this time are cleared from that tab. */
     val dontMissIgnoredMs: Long = 0,
     val checkMode: CheckMode = CheckMode.BALANCED,
+    /** No background checks overnight, from [quietStart] to [quietEnd] o'clock (Singapore time). */
+    val nightPause: Boolean = true,
+    val quietStart: Int = 1,
+    val quietEnd: Int = 7,
     /** Put events marked Going into the phone's calendar automatically. */
     val autoCalendar: Boolean = false,
     /** Event id -> id of the entry Eventually added to the phone's calendar. */
@@ -364,6 +368,16 @@ object Repo {
     fun updateUser(change: (UserState) -> UserState) {
         _user.update(change)
         synchronized(this) { write("user.json", _user.value) }
+    }
+
+    fun batterySaverOn(context: Context): Boolean =
+        context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+
+    /** Why a background check should wait (night pause, battery saver), or null to go ahead. */
+    fun backgroundSkipReason(context: Context, now: Long = System.currentTimeMillis()): String? {
+        init(context)
+        val u = _user.value
+        return sg.eventradar.core.Pacing.skipReason(now, _engine.value.lastRunMs, batterySaverOn(context), u.nightPause, u.quietStart, u.quietEnd)
     }
 
     /** Fetches due sources (or all when [force]) and sends alerts. Safe to call from the worker and the UI at once. */

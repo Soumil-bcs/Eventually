@@ -136,7 +136,9 @@ private fun AppRoot(detailId: String?, setDetail: (String?) -> Unit, requestedTa
     }
     LaunchedEffect(Unit) {
         // Check again on open if the last run is more than 10 minutes old.
-        if (System.currentTimeMillis() - engine.lastRunMs > 10 * 60_000L) scope.launch { runCatching { Repo.refresh(ctx) } }
+        // In battery saver, opening the app only checks if the last check was 5 hours ago (the refresh button still works).
+        val wait = if (Repo.batterySaverOn(ctx)) sg.eventradar.core.Pacing.BATTERY_SAVER_MINUTES * 60_000L else 10 * 60_000L
+        if (System.currentTimeMillis() - engine.lastRunMs > wait) scope.launch { runCatching { Repo.refresh(ctx) } }
     }
 
     // Set when the setup has just finished, so the app fades in gently instead of snapping into view.
